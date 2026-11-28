@@ -41,6 +41,56 @@ const userSettingsSchema = z.object({
 
 export type AppConfig = z.infer<typeof userSettingsSchema>;
 
+export { userSettingsSchema };
+
+/** 密钥的掩码展示：只保留前 3 位与后 4 位，短密钥全部掩去 */
+export function maskSecret(value: string | undefined): string {
+    if (!value) return "";
+    if (value.length <= 8) return "****";
+    return `${value.slice(0, 3)}****${value.slice(-4)}`;
+}
+
+/**
+ * 合并配置补丁：密钥字段留空表示「保持原值」，其余字段以补丁为准。
+ * 前端密钥输入框默认掩码/留空，避免把展示用的掩码当成新密钥写回文件。
+ */
+export function mergeAppConfig(current: AppConfig, patch: AppConfig): AppConfig {
+    return {
+        ...current,
+        ...patch,
+        MODEL_API_KEY: patch.MODEL_API_KEY || current.MODEL_API_KEY,
+        BAIDU_API_KEY: patch.BAIDU_API_KEY || current.BAIDU_API_KEY,
+    };
+}
+
+async function readRawSettings(settingsPath: string): Promise<Record<string, unknown>> {
+    try {
+        const raw = await fs.readFile(settingsPath, "utf-8");
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        return {};
+    }
+}
+
+/**
+ * 把配置写回 settings.json。
+ *
+ * 文件里可能存在 schema 之外的字段（如旧版本默认配置留下的 OPENAI_*），
+ * zod parse 会把它们过滤掉，因此以原始文件内容为基础合并后再写回，避免丢字段。
+ */
+export async function saveAppConfig(
+    next: AppConfig,
+    settingsPath: string = getUserSettingsPath(),
+): Promise<void> {
+    const raw = await readRawSettings(settingsPath);
+    await fs.writeFile(
+        settingsPath,
+        JSON.stringify({ ...raw, ...next }, null, 2) + "\n",
+        "utf-8",
+    );
+}
+
 async function loadSettingsFile(): Promise<AppConfig> {
     const settingsPath = getUserSettingsPath();
 

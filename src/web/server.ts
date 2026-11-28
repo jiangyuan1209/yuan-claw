@@ -23,7 +23,14 @@ import { extractImageText } from "../agent/extract-image-text.js";
 import { STTService } from "../lib/stt.js";
 import { AudioSTTBridge } from "./audio-stt-bridge.js";
 import { ensureUserConfigInitialized } from "../config/init-user-config.js";
-import { loadAppConfig } from "../config/load-config.js";
+import {
+    loadAppConfig,
+    saveAppConfig,
+    mergeAppConfig,
+    maskSecret,
+    userSettingsSchema,
+} from "../config/load-config.js";
+import { getUserSettingsPath } from "../config/config-path.js";
 import { resolveWorkspaceRoot } from "../security/path-guards.js";
 import { checkRequestBoundary, resolveBindHost } from "../security/web-guard.js";
 import type { ChatMessage, ChatMode, Workspace } from "../memory/types.js";
@@ -79,7 +86,8 @@ function sendJson(ws: WebSocket | null, payload: Record<string, unknown>): void 
 async function main() {
     // Initialize config (same as CLI does)
     await ensureUserConfigInitialized();
-    const config = await loadAppConfig();
+    // let：前端保存配置后热重建模型客户端等依赖（见 PUT /api/config）
+    let config = await loadAppConfig();
 
     const app = express();
 
@@ -120,11 +128,17 @@ async function main() {
     const workspaceRoot = resolveWorkspaceRoot(process.cwd());
 
     // Shared resources (same as CLI)
-    const baseTools = createToolRegistry({ workspaceRoot, config });
+    let baseTools = createToolRegistry({ workspaceRoot, config });
+    // 记录 MCP 工具清单：百度密钥变化重建本地工具表时原样带走已连接的 MCP 工具，
+    // 不重新连接（MCP 服务端列表的变更需重启服务生效）
+    const localToolNames = new Set(baseTools.keys());
     // 接入配置的 MCP 服务端。Web 服务是长驻进程，MCP 连接在整个生命周期内保持，
     // 因此这里不主动 close（进程退出时由操作系统回收 socket）。
     await registerMcpTools(baseTools, config);
-    const modelClient = createModelClient({ config });
+    const mcpTools = new Map(
+        [...baseTools].filter(([name]) => !localToolNames.has(name)),
+    );
+    let modelClient = createModelClient({ config });
     const sessionStore = new SessionStore();
     const workspaceStore = new WorkspaceStore();
 
@@ -503,6 +517,77 @@ async function main() {
             res.status(500).json({
                 error: err instanceof Error ? err.message : String(err),
             });
+        }
+    });
+
+    // REST API: 读取配置。密钥只回传掩码提示，明文不出服务端
+    app.get("/api/config", async (_req, res) => {
+        try {
+            const current = await loadAppConfig();
+            res.json({
+                settingsPath: getUserSettingsPath(),
+                config: { ...current, MODEL_API_KEY: undefined, BAIDU_API_KEY: undefined },
+                secrets: {
+                    MODEL_API_KEY: {
+                        set: Boolean(current.MODEL_API_KEY),
+                        hint: maskSecret(current.MODEL_API_KEY),
+                    },
+                    BAIDU_API_KEY: {
+                        set: Boolean(current.BAIDU_API_KEY),
+                        hint: maskSecret(current.BAIDU_API_KEY),
+                    },
+                },
+            });
+        } catch (err) {
+            res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+        }
+    });
+
+    // REST API: 修改配置并写回 settings.json。
+    // 模型/密钥/视觉/STT/百度搜索热生效；MCP 服务端列表变更需重启服务（连接在启动时建立）
+    app.put("/api/config", async (req, res) => {
+        const parsed = userSettingsSchema.safeParse(req.body ?? {});
+        if (!parsed.success) {
+            res.status(400).json({
+                error: `配置格式错误: ${parsed.error.issues
+                    .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+                    .join("; ")}`,
+            });
+            return;
+        }
+
+        try {
+            // 以磁盘最新配置为基准合并，尊重页面之外的自行修改
+            const current = await loadAppConfig();
+            const next = mergeAppConfig(current, parsed.data);
+            await saveAppConfig(next);
+
+            const mcpChanged =
+                JSON.stringify(current.MCP_SERVERS ?? []) !== JSON.stringify(next.MCP_SERVERS ?? []);
+            const baiduChanged =
+                current.BAIDU_API_KEY !== next.BAIDU_API_KEY ||
+                current.BAIDU_API_URL !== next.BAIDU_API_URL;
+
+            config = next;
+            modelClient = createModelClient({ config });
+            // 视觉 / STT 客户端是延迟创建的，置空后下次使用时按新配置重建
+            visionClient = null;
+            audioBridge = null;
+
+            if (baiduChanged) {
+                // web_search 依赖百度密钥：重建本地工具表并带走 MCP 工具，
+                // 同时清掉按主目录缓存的工具表，让后续对话拿到新工具
+                const rebuilt = createToolRegistry({ workspaceRoot, config });
+                for (const [name, tool] of mcpTools) {
+                    if (!rebuilt.has(name)) rebuilt.set(name, tool);
+                }
+                baseTools = rebuilt;
+                toolsByRoot.clear();
+            }
+
+            res.json({ success: true, restartRequired: mcpChanged });
+        } catch (err) {
+            res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
         }
     });
 

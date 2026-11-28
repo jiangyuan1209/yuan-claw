@@ -11,6 +11,7 @@ import {
     MenuFoldOutlined,
     MenuUnfoldOutlined,
     CompressOutlined,
+    SettingOutlined,
 } from "@ant-design/icons";
 import { useChat } from "./hooks/useChat";
 import { useWorkspaces, useSessions } from "./hooks/useWorkspaces";
@@ -18,6 +19,7 @@ import { MessageBubble } from "./components/MessageBubble";
 import { InputPanel } from "./components/InputPanel";
 import { SessionSidebar } from "./components/SessionSidebar";
 import { WorkspaceModal } from "./components/WorkspaceModal";
+import { SettingsModal } from "./components/SettingsModal";
 import type { ChatMessage, Workspace } from "./types";
 
 const { Header, Content } = Layout;
@@ -75,6 +77,7 @@ const App: React.FC = () => {
     const scrollRef = useAutoScroll([messages, currentAssistantMsg]);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
+    const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
     // 会话切换、或一轮对话跑完后刷新侧边栏（预览、消息数、归属可能都变了）
     useEffect(() => {
@@ -198,6 +201,15 @@ const App: React.FC = () => {
                                 {mode === "agent" ? "Agent 模式" : "直连模式"}
                             </Tag>
                         </Tooltip>
+                        <Tooltip title="读取 / 修改 settings.json：模型、密钥、视觉/语音、百度搜索、MCP 服务端">
+                            <Button
+                                size="small"
+                                icon={<SettingOutlined />}
+                                onClick={() => setSettingsModalOpen(true)}
+                            >
+                                设置
+                            </Button>
+                        </Tooltip>
                         {mode === "agent" && (
                             <Tooltip title={debug ? "Debug 模式已开启（显示中间步骤）" : "开启 Debug 模式"}>
                                 <Button
@@ -317,6 +329,11 @@ const App: React.FC = () => {
                 open={workspaceModalOpen}
                 onClose={() => setWorkspaceModalOpen(false)}
                 onCreate={handleCreateWorkspace}
+            />
+
+            <SettingsModal
+                open={settingsModalOpen}
+                onClose={() => setSettingsModalOpen(false)}
             />
         </Layout>
     );

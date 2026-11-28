@@ -127,6 +127,41 @@ export type DirEntry = {
     path: string;
 };
 
+/** 单个 MCP 服务端的连接配置（settings.json 的 MCP_SERVERS 项） */
+export type McpServerSetting = {
+    name: string;
+    url: string;
+    transport?: "sse" | "streamable-http";
+};
+
+/** 服务端配置（settings.json 的 schema 字段），密钥字段不下发明文 */
+export type AppSettings = {
+    MODEL_API_KEY?: string;
+    MODEL_BASE_URL?: string;
+    MODEL_NAME?: string;
+    BAIDU_API_KEY?: string;
+    BAIDU_API_URL?: string;
+    VISION_MODEL?: string;
+    STT_MODEL?: string;
+    MCP_SERVERS?: McpServerSetting[];
+};
+
+/** 密钥字段的掩码提示：set 表示已配置，hint 形如 sk-****abcd */
+export type SecretHint = {
+    set: boolean;
+    hint: string;
+};
+
+/** GET /api/config 的响应 */
+export type ConfigResponse = {
+    settingsPath: string;
+    config: AppSettings;
+    secrets: {
+        MODEL_API_KEY: SecretHint;
+        BAIDU_API_KEY: SecretHint;
+    };
+};
+
 /** 图片附件，用于 OCR 识别场景 */
 export type ImageAttachment = {
     /** 唯一标识，用于 React key */
