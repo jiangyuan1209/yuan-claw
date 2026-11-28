@@ -116,3 +116,32 @@ test("createSession：非法 id 不创建空会话文件", async () => {
     await assert.rejects(store.createSession("../bad", "ws-1"), /Invalid session id/);
     assert.equal(await store.load("../bad"), null);
 });
+
+test("mode：创建时确定并随保存持久化，direct 会话无需工作区", async () => {
+    const { store } = await makeStore();
+
+    const directId = crypto.randomUUID();
+    await store.createSession(directId, undefined, "direct");
+    const direct = await store.load(directId);
+    assert.equal(direct?.mode, "direct");
+    assert.equal(direct?.workspaceId, undefined);
+
+    // 后续保存（消息落盘）必须带上 mode，否则会被覆盖丢失
+    await store.save(directId, [{ role: "user", content: "hi" }], undefined, "direct");
+    assert.equal((await store.load(directId))?.mode, "direct");
+
+    const agentId = crypto.randomUUID();
+    await store.createSession(agentId, "ws-1", "agent");
+    const agent = await store.load(agentId);
+    assert.equal(agent?.mode, "agent");
+    assert.equal(agent?.workspaceId, "ws-1");
+
+    // 旧版本会话没有 mode 字段，加载后为 undefined（调用方按 agent 处理）
+    const legacyId = crypto.randomUUID();
+    await store.save(legacyId, [{ role: "user", content: "old" }], "ws-1");
+    assert.equal((await store.load(legacyId))?.mode, undefined);
+
+    const meta = await store.listSessionsWithMeta();
+    assert.equal(meta.find((m) => m.sessionId === directId)?.mode, "direct");
+    assert.equal(meta.find((m) => m.sessionId === agentId)?.mode, "agent");
+});

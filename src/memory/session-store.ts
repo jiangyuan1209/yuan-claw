@@ -3,7 +3,7 @@ import fsSync from "node:fs";
 import path from "node:path";
 import { getUserHistoryDir } from "../config/config-path.js";
 import { countMessagesChars } from "./message-chars.js";
-import type { SessionData, ChatMessage } from "./types.js";
+import type { SessionData, ChatMessage, ChatMode } from "./types.js";
 
 type SessionStoreOptions = {
     baseDir?: string;
@@ -106,13 +106,17 @@ export class SessionStore {
     }
 
     /**
-     * 创建一个空会话文件，把会话与工作区的归属关系立即落盘。
+     * 创建一个空会话文件，把会话的模式与工作区归属立即落盘。
      *
-     * Web 端在工作区下点「+」新建对话时调用，这样后续 WebSocket 恢复、
-     * /api/chat 都能直接从磁盘解析出该会话所属的工作区。
+     * Web 端新建对话时调用：agent 模式在工作区下创建（带 workspaceId），
+     * direct 模式无需工作区。模式在此刻确定，后续保存不得变更。
      */
-    async createSession(sessionId: string, workspaceId: string): Promise<void> {
-        await this.save(sessionId, [], workspaceId);
+    async createSession(
+        sessionId: string,
+        workspaceId?: string,
+        mode?: ChatMode,
+    ): Promise<void> {
+        await this.save(sessionId, [], workspaceId, mode);
     }
 
     /**
@@ -128,6 +132,7 @@ export class SessionStore {
         sessionId: string,
         messages: ChatMessage[],
         workspaceId?: string,
+        mode?: ChatMode,
     ): Promise<void> {
         if (!isValidSessionId(sessionId)) {
             throw new Error(`Invalid session id: ${sessionId}`);
@@ -142,6 +147,7 @@ export class SessionStore {
             messages: persistedMessages,
             updatedAt: new Date().toISOString(),
             ...(workspaceId ? { workspaceId } : {}),
+            ...(mode ? { mode } : {}),
         };
 
         const filePath = this.getFilePath(sessionId);
@@ -200,6 +206,7 @@ export class SessionStore {
                     charCount: countMessagesChars(data.messages),
                     preview,
                     workspaceId: data.workspaceId,
+                    mode: data.mode,
                 });
             } catch {
                 // 跳过无法读取的 session 文件
@@ -229,6 +236,8 @@ export type SessionMeta = {
     /** 历史对话占用的字符数，用于前端进度条 */
     charCount: number;
     preview: string;
-    /** 所属工作区，Web 模式下创建的会话必然有值 */
+    /** 所属工作区，agent 模式的会话必然有值；direct 模式无工作区 */
     workspaceId?: string;
+    /** 会话创建时确定的对话模式；旧版本会话没有此字段 */
+    mode?: ChatMode;
 };

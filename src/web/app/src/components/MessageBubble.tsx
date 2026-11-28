@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Tag, Tooltip, Typography, Avatar, Collapse, Image } from "antd";
-import { CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, CodeOutlined, PaperClipOutlined, OrderedListOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, CodeOutlined, PaperClipOutlined, OrderedListOutlined, ReadOutlined } from "@ant-design/icons";
 import { Bubble } from "@ant-design/x";
 import type { ChatMessage, DebugEvent, PlanItem, ToolEvent } from "../types";
 
@@ -221,6 +221,45 @@ function PlanPanel({ items }: { items: PlanItem[] }) {
     );
 }
 
+/**
+ * 直连模式的参考技能条：本轮经 LLM 规划选中的技能以标签展示，
+ * 让用户知道回答参考了哪些本地技能。技能内容仅作参考（类 RAG），不执行工具。
+ */
+function SkillsReferenceBar({ skills }: { skills: string[] }) {
+    if (!skills.length) return null;
+
+    return (
+        <div
+            style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 4,
+                marginBottom: 8,
+                padding: "6px 10px",
+                background: "#fff7e6",
+                border: "1px solid #ffd591",
+                borderRadius: 6,
+            }}
+        >
+            <Text style={{ fontSize: 12, color: "#d46b08", marginRight: 2 }}>
+                <ReadOutlined style={{ marginRight: 4 }} />
+                参考技能
+            </Text>
+            {skills.map((name) => (
+                <Tooltip
+                    key={name}
+                    title="本轮回答参考了该技能的内容（类 RAG）；直连模式不执行其中的工具或脚本"
+                >
+                    <Tag color="orange" style={{ margin: 0, cursor: "pointer" }}>
+                        {name}
+                    </Tag>
+                </Tooltip>
+            ))}
+        </div>
+    );
+}
+
 interface MessageBubbleProps {
     message: ChatMessage;
     isTyping?: boolean;
@@ -251,6 +290,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <div>
             {debug && message.debugEvents && message.debugEvents.length > 0 && (
                 <DebugEventsPanel events={message.debugEvents} />
+            )}
+            {message.referencedSkills && message.referencedSkills.length > 0 && (
+                <SkillsReferenceBar skills={message.referencedSkills} />
             )}
             {message.planItems && <PlanPanel items={message.planItems} />}
             {message.toolEvents && message.toolEvents.length > 0 && (

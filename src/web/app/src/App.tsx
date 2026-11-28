@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback } from "react";
-import { Layout, Button, Space, Badge, Typography, Tooltip, Switch, Progress } from "antd";
+import { Layout, Button, Space, Badge, Typography, Tooltip, Tag, Progress } from "antd";
 import {
     DeleteOutlined,
     WifiOutlined,
@@ -53,7 +53,6 @@ const App: React.FC = () => {
         connected,
         sessionId,
         mode,
-        setMode,
         debug,
         setDebug,
         currentWorkspace,
@@ -65,6 +64,7 @@ const App: React.FC = () => {
         clearMessages,
         switchSession,
         newSessionInWorkspace,
+        newDirectSession,
         reconnect,
     } = useChat();
 
@@ -123,6 +123,7 @@ const App: React.FC = () => {
                 collapsed={sidebarCollapsed}
                 onSelectSession={switchSession}
                 onNewSessionInWorkspace={newSessionInWorkspace}
+                onNewDirectSession={newDirectSession}
                 onCreateWorkspace={() => setWorkspaceModalOpen(true)}
                 onDeleteSession={removeSession}
                 onDeleteWorkspace={handleDeleteWorkspace}
@@ -188,20 +189,14 @@ const App: React.FC = () => {
                                 压缩历史
                             </Button>
                         </Tooltip>
-                        <Tooltip title={mode === "agent" ? "Agent 模式（工具调用）" : "直连模式（流式输出）"}>
-                            <Space size={4}>
-                                {mode === "agent" ? (
-                                    <RobotOutlined style={{ color: "#1677ff", fontSize: 16 }} />
-                                ) : (
-                                    <MessageOutlined style={{ color: "#ff7a45", fontSize: 16 }} />
-                                )}
-                                <Switch
-                                    size="small"
-                                    checked={mode === "direct"}
-                                    onChange={(checked) => setMode(checked ? "direct" : "agent")}
-                                    disabled={isProcessing}
-                                />
-                            </Space>
+                        <Tooltip title="模式在新建对话时确定，对话开始后不可修改：工作区下新建 = Agent 模式；「直连对话」= 直连模式（无需工作区，技能仅作参考内容）">
+                            <Tag
+                                color={mode === "agent" ? "blue" : "orange"}
+                                icon={mode === "agent" ? <RobotOutlined /> : <MessageOutlined />}
+                                style={{ margin: 0 }}
+                            >
+                                {mode === "agent" ? "Agent 模式" : "直连模式"}
+                            </Tag>
                         </Tooltip>
                         {mode === "agent" && (
                             <Tooltip title={debug ? "Debug 模式已开启（显示中间步骤）" : "开启 Debug 模式"}>
@@ -273,7 +268,9 @@ const App: React.FC = () => {
                                 <Text type="secondary">
                                     {currentWorkspace
                                         ? "开始对话吧，我会帮你完成任务 🚀"
-                                        : "先创建一个工作区，再在工作区下新建对话 🚀"}
+                                        : mode === "direct"
+                                          ? "开始对话吧，直连模式为你流式解答 🚀"
+                                          : "在工作区下新建 Agent 对话，或新建「直连对话」🚀"}
                                 </Text>
                             </div>
                         ) : (
@@ -302,13 +299,14 @@ const App: React.FC = () => {
                         onSend={sendMessage}
                         isProcessing={isProcessing}
                         connected={connected}
+                        mode={mode}
                         workspace={currentWorkspace}
                         onSelectWorkspace={() => setWorkspaceModalOpen(true)}
                         placeholder={
-                            !currentWorkspace
-                                ? "请先选择或创建一个工作区..."
-                                : mode === "direct"
-                                  ? "直连模式 — 输入问题，流式回答... (Enter 发送)"
+                            mode === "direct"
+                                ? "直连模式 — 输入问题，流式回答（技能仅作参考内容）... (Enter 发送)"
+                                : !currentWorkspace
+                                  ? "请先选择或创建一个工作区..."
                                   : `输入你的问题，默认在 ${currentWorkspace.primaryDir} 下读写... (Enter 发送)`
                         }
                     />

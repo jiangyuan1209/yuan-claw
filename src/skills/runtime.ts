@@ -3,7 +3,7 @@ import type { Tool } from "../tools/types.js";
 import type { EventBus } from "../events/event-bus.js";
 import { loadSkills } from "./registry.js";
 import { matchSkills } from "./match.js";
-import { buildSkillsPrompt } from "./prompt.js";
+import { buildSkillsPrompt, buildSkillsReferencePrompt } from "./prompt.js";
 import { planTask } from "./planner.js";
 import type { Skill } from "./types.js";
 
@@ -12,7 +12,12 @@ type ModelClient = {
 };
 
 export class SkillsRuntime {
-    private skills: Skill[] = [];
+    private skills: Skill[];
+
+    /** 传入 skills 时跳过磁盘加载（供离线测试注入）；正常使用时 reload() 从用户目录加载 */
+    constructor(skills: Skill[] = []) {
+        this.skills = skills;
+    }
 
     async reload(): Promise<void> {
         this.skills = await loadSkills();
@@ -42,10 +47,7 @@ export class SkillsRuntime {
      * 2. 根据规划结果过滤出选中的 skill
      * 3. 构建包含规划信息和选中 skill 完整内容的提示词
      *
-     * 降级策略：
-     * - 如果没有 skill 可用 → 返回空字符串
-     * - 如果规划调用失败（LLM 异常或 JSON 解析失败）→ 降级为加载所有 skill（最多 3 个）
-     * - 如果规划结果中的 skill 名称找不到对应 skill → 跳过不存在的，加载能找到的
+     * 降级策略见 selectSkills。
      */
     async planAndBuildPrompt(
         userInput: string,
@@ -57,6 +59,59 @@ export class SkillsRuntime {
             return "";
         }
 
+        const { matched, planSummary } = await this.selectSkills(
+            userInput,
+            tools,
+            modelClient,
+            eventBus,
+        );
+
+        const skillsPrompt = buildSkillsPrompt(matched);
+
+        // 如果有规划信息，将其作为引导前缀注入
+        if (planSummary && skillsPrompt) {
+            return [
+                `任务规划: ${planSummary}`,
+                "",
+                skillsPrompt,
+            ].join("\n");
+        }
+
+        return skillsPrompt;
+    }
+
+    /**
+     * 直连模式的技能参考内容（类 RAG）：复用同一套 LLM 规划选择，
+     * 但选中的 skill 正文仅作为回答的参考资料注入，不赋予任何工具执行能力。
+     * 每轮按当前问题重新选择，不随会话历史持久化。
+     */
+    async planAndBuildReference(
+        userInput: string,
+        modelClient: ModelClient,
+        eventBus?: EventBus,
+    ): Promise<string> {
+        if (this.skills.length === 0) {
+            return "";
+        }
+
+        const { matched } = await this.selectSkills(userInput, [], modelClient, eventBus);
+        return buildSkillsReferencePrompt(matched);
+    }
+
+    /**
+     * 规划选择 skill 的公共逻辑。
+     *
+     * 降级策略：
+     * - 如果规划调用失败（LLM 异常或 JSON 解析失败）→ 降级为加载所有 skill（最多 3 个）
+     * - 如果规划结果中的 skill 名称找不到对应 skill → 跳过不存在的，加载能找到的
+     * - 规划明确不需要任何 skill → 返回空数组（仍发射 planning 事件）
+     */
+    private async selectSkills(
+        userInput: string,
+        tools: Tool[],
+        modelClient: ModelClient,
+        eventBus?: EventBus,
+    ): Promise<{ matched: Skill[]; planSummary: string }> {
         let selectedSkillNames: string[] | null = null;
         let planSummary = "";
         let taskAnalysis = "";
@@ -100,7 +155,7 @@ export class SkillsRuntime {
                 taskAnalysis,
                 fallback: isFallback,
             });
-            return "";
+            return { matched: [], planSummary };
         } else {
             // 按规划结果过滤，保持 skills 数组的原始顺序
             const nameSet = new Set(selectedSkillNames);
@@ -116,17 +171,6 @@ export class SkillsRuntime {
             fallback: isFallback,
         });
 
-        const skillsPrompt = buildSkillsPrompt(matchedSkills);
-
-        // 如果有规划信息，将其作为引导前缀注入
-        if (planSummary && skillsPrompt) {
-            return [
-                `任务规划: ${planSummary}`,
-                "",
-                skillsPrompt,
-            ].join("\n");
-        }
-
-        return skillsPrompt;
+        return { matched: matchedSkills, planSummary };
     }
 }

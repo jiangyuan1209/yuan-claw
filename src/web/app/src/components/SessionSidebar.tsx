@@ -22,8 +22,10 @@ interface SessionSidebarProps {
     /** 侧边栏是否展开 */
     collapsed: boolean;
     onSelectSession: (sessionId: string) => void;
-    /** 在某个工作区下新建对话 */
+    /** 在某个工作区下新建 Agent 对话 */
     onNewSessionInWorkspace: (workspaceId: string) => void;
+    /** 新建直连对话（无需工作区） */
+    onNewDirectSession: () => void;
     onCreateWorkspace: () => void;
     onDeleteSession: (sessionId: string) => void;
     onDeleteWorkspace: (workspaceId: string) => void;
@@ -47,9 +49,10 @@ function formatTime(isoString: string): string {
 /**
  * SessionSidebar — 按工作区分组的历史对话侧边栏。
  *
- * 对话必须在工作区下创建，因此侧边栏的主体是「工作区 → 其下对话」的两级结构，
- * 每个工作区右侧的 + 按钮用于在该工作区下新建对话。
- * 没有工作区归属的历史对话（迁移自旧版本）单独归到末尾一组，只能查看不能继续。
+ * Agent 对话在工作区下创建，因此主体是「工作区 → 其下对话」的两级结构，
+ * 每个工作区右侧的 + 按钮用于在该工作区下新建 Agent 对话。
+ * 直连对话不需要工作区，单独归到「直连对话」一组，顶部按钮可新建。
+ * 没有工作区归属的旧版本历史对话归到末尾一组，只能查看不能继续。
  */
 export const SessionSidebar: React.FC<SessionSidebarProps> = ({
     activeSessionId,
@@ -59,6 +62,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
     collapsed,
     onSelectSession,
     onNewSessionInWorkspace,
+    onNewDirectSession,
     onCreateWorkspace,
     onDeleteSession,
     onDeleteWorkspace,
@@ -189,7 +193,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                     <Text type="secondary" style={{ fontSize: 11, flexShrink: 0 }}>
                         {groupSessions.length}
                     </Text>
-                    <Tooltip title="在此工作区下新建对话">
+                    <Tooltip title="在此工作区下新建 Agent 对话">
                         <Button
                             type="text"
                             size="small"
@@ -228,8 +232,11 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
         );
     };
 
+    const directSessions = sessions.filter((s) => s.mode === "direct");
     const orphanSessions = sessions.filter(
-        (s) => !s.workspaceId || !workspaces.some((w) => w.id === s.workspaceId),
+        (s) =>
+            s.mode !== "direct" &&
+            (!s.workspaceId || !workspaces.some((w) => w.id === s.workspaceId)),
     );
 
     return (
@@ -243,7 +250,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                 borderRight: `1px solid ${token.colorBorderSecondary}`,
             }}
         >
-            {/* 头部：新建工作区 */}
+            {/* 头部：新建工作区（Agent 对话）/ 新建直连对话 */}
             <div
                 style={{
                     padding: "12px 16px",
@@ -253,6 +260,16 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                 <Button type="primary" icon={<PlusOutlined />} block onClick={onCreateWorkspace}>
                     新建工作区
                 </Button>
+                <Tooltip title="直连模式无需工作区，直接对话大模型；技能仅作为对话的参考内容">
+                    <Button
+                        icon={<MessageOutlined />}
+                        block
+                        onClick={onNewDirectSession}
+                        style={{ marginTop: 8 }}
+                    >
+                        新建直连对话
+                    </Button>
+                </Tooltip>
             </div>
 
             <div
@@ -269,15 +286,53 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                     <div style={{ textAlign: "center", padding: 24 }}>
                         <Spin size="small" />
                     </div>
-                ) : workspaces.length === 0 && orphanSessions.length === 0 ? (
+                ) : workspaces.length === 0 && directSessions.length === 0 && orphanSessions.length === 0 ? (
                     <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description="还没有工作区，先创建一个吧"
+                        description="还没有对话，创建工作区或新建直连对话"
                         style={{ marginTop: 40 }}
                     />
                 ) : (
                     <>
                         {workspaces.map(renderWorkspaceGroup)}
+
+                        {directSessions.length > 0 && (
+                            <div style={{ marginBottom: 12 }}>
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 6,
+                                        padding: "6px 8px",
+                                        borderRadius: 6,
+                                        background: token.colorFillQuaternary,
+                                    }}
+                                >
+                                    <MessageOutlined style={{ color: "#ff7a45", flexShrink: 0 }} />
+                                    <Text
+                                        ellipsis
+                                        style={{ flex: 1, fontSize: 12, fontWeight: 600 }}
+                                    >
+                                        直连对话
+                                    </Text>
+                                    <Text type="secondary" style={{ fontSize: 11, flexShrink: 0 }}>
+                                        {directSessions.length}
+                                    </Text>
+                                    <Tooltip title="新建直连对话（无需工作区）">
+                                        <Button
+                                            type="text"
+                                            size="small"
+                                            icon={<PlusOutlined />}
+                                            onClick={onNewDirectSession}
+                                            style={{ flexShrink: 0 }}
+                                        />
+                                    </Tooltip>
+                                </div>
+                                <div style={{ padding: "6px 0 0 10px" }}>
+                                    {directSessions.map((s) => renderSession(s, true))}
+                                </div>
+                            </div>
+                        )}
 
                         {orphanSessions.length > 0 && (
                             <div style={{ marginBottom: 12 }}>

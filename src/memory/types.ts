@@ -26,17 +26,26 @@ export type ChatMessage = {
 };
 
 /**
+ * 对话模式：agent（工具调用循环）或 direct（直连大模型，流式输出）。
+ * 在会话创建时确定并持久化，对话开始后不可修改。
+ */
+export type ChatMode = "agent" | "direct";
+
+/**
  * 持久化的会话数据，用于 /save 和 --session 功能。
  * messages 字段存储完整的对话历史，加载后作为 previousMessages 传入 Agent 循环。
  *
- * workspaceId：Web 模式下该对话所属的工作区。对话必须在工作区下创建，
- * Agent 的相对路径读写会以工作区主目录为基准，且无需用户逐次授权。
+ * workspaceId：该对话所属的工作区，仅 agent 模式必需——Agent 的相对路径读写
+ * 以工作区主目录为基准，且无需用户逐次授权。direct 模式不使用工作区。
+ *
+ * mode：会话创建时确定的对话模式。旧版本会话没有此字段，按 agent 处理。
  */
 export type SessionData = {
     sessionId: string;
     messages: ChatMessage[];
     updatedAt: string;
     workspaceId?: string;
+    mode?: ChatMode;
 };
 
 /**

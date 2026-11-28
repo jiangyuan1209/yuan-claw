@@ -26,7 +26,7 @@ import { ensureUserConfigInitialized } from "../config/init-user-config.js";
 import { loadAppConfig } from "../config/load-config.js";
 import { resolveWorkspaceRoot } from "../security/path-guards.js";
 import { checkRequestBoundary, resolveBindHost } from "../security/web-guard.js";
-import type { ChatMessage, Workspace } from "../memory/types.js";
+import type { ChatMessage, ChatMode, Workspace } from "../memory/types.js";
 import type { Tool } from "../tools/types.js";
 import type { AgentEvent } from "../events/event-bus.js";
 
@@ -58,10 +58,15 @@ type ChatSession = {
     messages: ChatMessage[];
     ws: WebSocket | null;
     /**
-     * 对话所属的工作区。Web 模式下对话必须在工作区下创建，
-     * 因此正常流程中此字段总是有值；为 null 说明是历史遗留的未关联会话。
+     * 对话所属的工作区。仅 agent 模式必需（决定默认读写目录与授权范围）；
+     * direct 模式不使用工作区，此字段为 null。
      */
     workspace: Workspace | null;
+    /**
+     * 对话模式，创建会话时确定并持久化，对话开始后不可修改。
+     * null 表示尚未从磁盘解析（WebSocket 刚连上、还没读会话记录）。
+     */
+    mode: ChatMode | null;
 };
 
 /** 向仍处于打开状态的 WebSocket 发送一条 JSON 消息 */
@@ -265,6 +270,7 @@ async function main() {
             messages: restoredMessages,
             ws,
             workspace: restoredWorkspace,
+            mode: null,
         };
         sessions.set(sessionId, session);
 
@@ -279,22 +285,24 @@ async function main() {
         });
 
         /**
-         * 指定了 sessionId 时，把该会话的完整历史、所属工作区与字符占用回传前端。
+         * 指定了 sessionId 时，把该会话的完整历史、模式、所属工作区与字符占用回传前端。
          *
-         * 内存命中（同一标签页重连）时消息已在 session 里，但工作区归属可能还没解析，
-         * 因此统一走一次「补齐工作区 → 推送 session_restored」，保证前端总能拿到工作区。
-         * 空会话（刚在工作区下点「+」创建、还没发过消息）同样要推送，否则前端不知道主目录。
+         * 内存命中（同一标签页重连）时消息已在 session 里，但工作区/模式可能还没解析，
+         * 因此统一走一次「补齐磁盘记录 → 推送 session_restored」。
+         * 空会话（刚创建、还没发过消息）同样要推送，否则前端不知道模式与主目录。
          */
         if (requestedSessionId) {
             (async () => {
-                if (!session.workspace) {
+                if (!session.workspace || session.mode === null) {
                     const data = await sessionStore.load(sessionId);
                     if (data) {
                         if (session.messages.length === 0 && data.messages.length > 0) {
                             session.messages = data.messages;
                             console.log(`[web] Session ${sessionId} restored from disk (${data.messages.length} messages)`);
                         }
-                        if (data.workspaceId) {
+                        // 旧版本会话没有 mode 字段，按 agent 处理
+                        session.mode = data.mode ?? "agent";
+                        if (data.workspaceId && !session.workspace) {
                             session.workspace = await workspaceStore.get(data.workspaceId);
                         }
                     }
@@ -307,6 +315,7 @@ async function main() {
                     charCount: countMessagesChars(session.messages),
                     compressionThreshold: COMPRESSION_THRESHOLD,
                     workspace: session.workspace,
+                    mode: session.mode ?? "agent",
                 });
             })().catch((err) => {
                 console.error(`[web] Failed to restore session ${sessionId}:`, err);
@@ -319,7 +328,7 @@ async function main() {
             const existing = sessions.get(sessionId);
             if (existing && existing.ws === ws) {
                 if (existing.messages.length > 0) {
-                    sessionStore.save(sessionId, existing.messages, existing.workspace?.id).catch((err) => {
+                    sessionStore.save(sessionId, existing.messages, existing.workspace?.id, existing.mode ?? undefined).catch((err) => {
                         console.error(`[web] Failed to persist session ${sessionId}:`, err);
                     });
                 }
@@ -402,10 +411,9 @@ async function main() {
 
     // REST API: send a chat message
     app.post("/api/chat", async (req, res) => {
-        const { message, sessionId, mode } = req.body as {
+        const { message, sessionId } = req.body as {
             message: string;
             sessionId?: string;
-            mode?: "agent" | "direct";
         };
 
         if (!message || typeof message !== "string") {
@@ -415,20 +423,28 @@ async function main() {
 
         const session = sessionId ? sessions.get(sessionId) : undefined;
         if (!session) {
-            res.status(400).json({ error: "会话不存在，请在工作区下新建对话" });
+            res.status(400).json({ error: "会话不存在，请先新建对话（工作区下或直连对话）" });
             return;
         }
 
-        // 对话必须在工作区下创建：没有工作区就无法确定默认读写目录与授权范围
+        // 模式在会话创建时确定并持久化，对话开始后不可修改，因此不再接受请求体里的 mode。
+        // 旧版本会话没有 mode 字段，按 agent 处理。
         let workspace: Workspace | null = null;
         try {
-            workspace = await resolveSessionWorkspace(session);
+            if (session.mode === null) {
+                const data = await sessionStore.load(session.id);
+                session.mode = data?.mode ?? "agent";
+            }
+            // 仅 agent 模式需要工作区：没有工作区就无法确定默认读写目录与授权范围
+            if (session.mode === "agent") {
+                workspace = await resolveSessionWorkspace(session);
+            }
         } catch (err) {
             res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
             return;
         }
 
-        if (!workspace) {
+        if (session.mode === "agent" && !workspace) {
             res.status(400).json({
                 error: "该对话未关联工作区，请在工作区下新建对话后再发送消息",
             });
@@ -446,9 +462,11 @@ async function main() {
 
         // Run loop asynchronously (response already sent)
         runningSessions.add(session.id);
-        const handler = mode === "direct" ? runDirectLLMHandler : runAgentLoop;
-        handler(message, session, getToolsForRoot(workspace.primaryDir), modelClient, sessionStore)
-            .finally(() => {
+        const run =
+            session.mode === "direct"
+                ? runDirectLLMHandler(message, session, modelClient, sessionStore)
+                : runAgentLoop(message, session, getToolsForRoot(workspace!.primaryDir), modelClient, sessionStore);
+        run.finally(() => {
                 runningSessions.delete(session.id);
             })
             .catch((err) => {
@@ -506,6 +524,7 @@ async function main() {
                 charCount: countMessagesChars(memSession.messages),
                 compressionThreshold: COMPRESSION_THRESHOLD,
                 workspace: memSession.workspace,
+                mode: memSession.mode ?? "agent",
             });
             return;
         }
@@ -523,6 +542,7 @@ async function main() {
                     workspace: data.workspaceId
                         ? await workspaceStore.get(data.workspaceId)
                         : null,
+                    mode: data.mode ?? "agent",
                 });
             } else {
                 res.status(404).json({ error: "Session not found" });
@@ -596,7 +616,8 @@ async function main() {
             const after = countMessagesChars(compressed);
 
             const workspaceId = memSession?.workspace?.id ?? diskData?.workspaceId;
-            await sessionStore.save(id, compressed, workspaceId);
+            const mode = memSession?.mode ?? diskData?.mode;
+            await sessionStore.save(id, compressed, workspaceId, mode ?? undefined);
             if (memSession) {
                 memSession.messages = compressed;
                 sendJson(memSession.ws, {
@@ -689,7 +710,7 @@ async function main() {
         }
     });
 
-    // REST API: 在指定工作区下新建一个对话
+    // REST API: 在指定工作区下新建一个 Agent 对话
     app.post("/api/workspace/:id/session", async (req, res) => {
         const { id } = req.params;
         try {
@@ -700,10 +721,29 @@ async function main() {
             }
 
             const newSessionId = crypto.randomUUID();
-            // 立即落盘，把「对话 → 工作区」的归属关系持久化，
-            // 后续 WebSocket 恢复与 /api/chat 都据此解析主目录与授权范围。
-            await sessionStore.createSession(newSessionId, workspace.id);
-            res.json({ sessionId: newSessionId, workspace });
+            // 立即落盘，把「对话 → 模式/工作区」的归属关系持久化，
+            // 后续 WebSocket 恢复与 /api/chat 都据此分流并解析主目录与授权范围。
+            await sessionStore.createSession(newSessionId, workspace.id, "agent");
+            res.json({ sessionId: newSessionId, workspace, mode: "agent" });
+        } catch (err) {
+            res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+        }
+    });
+
+    // REST API: 新建直连对话——不需要工作区，模式在创建时确定为 direct
+    app.post("/api/session", async (req, res) => {
+        const { mode } = req.body as { mode?: string };
+        if (mode !== "direct") {
+            res.status(400).json({
+                error: "Agent 模式对话请在工作区下创建（POST /api/workspace/:id/session）",
+            });
+            return;
+        }
+
+        try {
+            const newSessionId = crypto.randomUUID();
+            await sessionStore.createSession(newSessionId, undefined, "direct");
+            res.json({ sessionId: newSessionId, workspace: null, mode: "direct" });
         } catch (err) {
             res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
         }
@@ -850,7 +890,7 @@ function persistSession(
 ): void {
     session.messages = messages;
 
-    sessionStore.save(session.id, messages, session.workspace?.id).catch((err) => {
+    sessionStore.save(session.id, messages, session.workspace?.id, session.mode ?? undefined).catch((err) => {
         console.error(`[web] Failed to persist session ${session.id}:`, err);
     });
 
@@ -931,7 +971,6 @@ async function runAgentLoop(
 async function runDirectLLMHandler(
     userInput: string,
     session: ChatSession,
-    _tools: Map<string, import("../tools/types.js").Tool>,
     modelClient: ModelClient,
     sessionStore: SessionStore,
 ) {

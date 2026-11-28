@@ -11,7 +11,7 @@
 export type AgentEvent =
     /** WebSocket 连接建立时，服务端推送的第一条事件，携带分配给本次连接的 sessionId */
     | { type: "session_init"; sessionId: string; workspaceId?: string | null; restored?: boolean }
-    /** 会话从磁盘恢复后推送，前端据此加载历史消息、所属工作区与字符占用 */
+    /** 会话从磁盘恢复后推送，前端据此加载历史消息、模式、所属工作区与字符占用 */
     | {
           type: "session_restored";
           sessionId: string;
@@ -19,6 +19,8 @@ export type AgentEvent =
           charCount: number;
           compressionThreshold: number;
           workspace: Workspace | null;
+          /** 会话创建时确定的模式，对话开始后不可修改 */
+          mode: ChatMode;
       }
     /**
      * 会话历史字符数变化（每次消息落盘、或手动压缩完成后推送）。
@@ -33,6 +35,18 @@ export type AgentEvent =
       }
     /** Agent 循环开始处理用户输入时触发，input 为用户发送的原始消息 */
     | { type: "run_start"; input: string }
+    /**
+     * 技能规划结果：LLM 分析用户输入后选中要加载的技能。
+     * 直连模式下前端据此在消息气泡上展示「参考技能」标签；
+     * fallback=true 表示规划调用失败、降级加载了默认技能。
+     */
+    | {
+          type: "planning";
+          selectedSkills: string[];
+          plan: string;
+          taskAnalysis: string;
+          fallback: boolean;
+      }
     /**
      * 模型原始输出（Agent 模式下每步 LLM 返回的完整 JSON 文本）。
      * 用于 Debug 模式下展示中间步骤的原始输出，正常模式下前端不显示。
@@ -103,6 +117,8 @@ export type SessionMeta = {
     charCount: number;
     preview: string;
     workspaceId?: string;
+    /** 会话创建时确定的模式；旧版本会话没有此字段（按 agent 处理） */
+    mode?: ChatMode;
 };
 
 /** 目录浏览接口（GET /api/fs/dirs）的一行 */
@@ -163,6 +179,12 @@ export type ChatMessage = {
      * 运行中随 plan_update 实时刷新，run 结束时定格为最终状态。
      */
     planItems?: PlanItem[];
+    /**
+     * 直连模式下本轮选中的参考技能名称（仅助手消息）。
+     * 技能内容仅作为回答的参考资料（类 RAG），随 planning 事件到达，
+     * run 结束时定格展示。
+     */
+    referencedSkills?: string[];
 };
 
 /** 单次工具调用的状态记录，前端用于渲染工具执行状态的 Tag 标签 */

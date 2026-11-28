@@ -12,7 +12,7 @@ import {
 import { useAudioRecorder } from "../hooks/useAudioRecorder";
 import { useAudioSTT } from "../hooks/useAudioSTT";
 import { useImageAttachments } from "../hooks/useImageAttachments";
-import type { ImageAttachment, Workspace } from "../types";
+import type { ChatMode, ImageAttachment, Workspace } from "../types";
 
 const { Text } = Typography;
 
@@ -25,6 +25,8 @@ interface InputPanelProps {
     connected: boolean;
     /** 输入框的占位提示 */
     placeholder?: string;
+    /** 当前会话的模式：direct 模式无需工作区，隐藏工作区按钮 */
+    mode?: ChatMode;
     /** 当前对话所属的工作区，为 null 表示还没在工作区下创建对话 */
     workspace?: Workspace | null;
     /** 点击工作区按钮：打开工作区选择/创建面板 */
@@ -52,6 +54,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
     isProcessing,
     connected,
     placeholder,
+    mode,
     workspace,
     onSelectWorkspace,
 }) => {
@@ -313,48 +316,56 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                 onChange={setInputValue}
                 onSubmit={handleSend}
                 prefix={
-                    <Tooltip
-                        title={
-                            workspace ? (
-                                <div>
-                                    <div>当前工作区：{workspace.name}</div>
-                                    <div>主目录：{workspace.primaryDir}</div>
-                                    {workspace.directories
-                                        .filter((d) => d !== workspace.primaryDir)
-                                        .map((d) => (
-                                            <div key={d}>目录：{d}</div>
-                                        ))}
-                                    <div>点击可新建工作区</div>
-                                </div>
-                            ) : (
-                                "选择或创建一个工作区后才能对话"
-                            )
-                        }
-                    >
-                        <Button
-                            type={workspace ? "default" : "dashed"}
-                            size="small"
-                            icon={<FolderOpenOutlined />}
-                            onClick={onSelectWorkspace}
-                            style={{
-                                maxWidth: 180,
-                                ...(workspace ? { borderColor: token.colorPrimary, color: token.colorPrimary } : {}),
-                            }}
+                    mode === "direct" ? (
+                        <Tooltip title="直连模式直接对话大模型，无需工作区；技能仅作为对话的参考内容（类 RAG）">
+                            <Tag color="orange" style={{ margin: 0 }}>
+                                直连 · 无需工作区
+                            </Tag>
+                        </Tooltip>
+                    ) : (
+                        <Tooltip
+                            title={
+                                workspace ? (
+                                    <div>
+                                        <div>当前工作区：{workspace.name}</div>
+                                        <div>主目录：{workspace.primaryDir}</div>
+                                        {workspace.directories
+                                            .filter((d) => d !== workspace.primaryDir)
+                                            .map((d) => (
+                                                <div key={d}>目录：{d}</div>
+                                            ))}
+                                        <div>点击可新建工作区</div>
+                                    </div>
+                                ) : (
+                                    "选择或创建一个工作区后才能对话"
+                                )
+                            }
                         >
-                            <span
+                            <Button
+                                type={workspace ? "default" : "dashed"}
+                                size="small"
+                                icon={<FolderOpenOutlined />}
+                                onClick={onSelectWorkspace}
                                 style={{
-                                    display: "inline-block",
-                                    maxWidth: 130,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "bottom",
+                                    maxWidth: 180,
+                                    ...(workspace ? { borderColor: token.colorPrimary, color: token.colorPrimary } : {}),
                                 }}
                             >
-                                {workspace ? workspace.name : "选择工作区"}
-                            </span>
-                        </Button>
-                    </Tooltip>
+                                <span
+                                    style={{
+                                        display: "inline-block",
+                                        maxWidth: 130,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                        verticalAlign: "bottom",
+                                    }}
+                                >
+                                    {workspace ? workspace.name : "选择工作区"}
+                                </span>
+                            </Button>
+                        </Tooltip>
+                    )
                 }
                 placeholder={
                     placeholder ??
