@@ -179,3 +179,39 @@ test("清空历史：空记录仍保留 mode 与工作区归属，重连后可�
     assert.equal(agentMeta?.preview, "(空对话)");
     assert.equal(agentMeta?.workspaceId, "ws-1");
 });
+
+test("save：未传归属字段时继承已有记录，CLI 续写不抹掉 Web 归属", async () => {
+    const { store } = await makeStore();
+
+    // 模拟 CLI --session-id 续写 Web 会话：只带消息的 save 不得抹掉 workspaceId/mode
+    const agentId = crypto.randomUUID();
+    await store.createSession(agentId, "ws-1", "agent");
+    await store.save(agentId, [{ role: "user", content: "from cli" }]);
+    const agent = await store.load(agentId);
+    assert.equal(agent?.workspaceId, "ws-1");
+    assert.equal(agent?.mode, "agent");
+    assert.equal(agent?.messages.length, 1);
+
+    const directId = crypto.randomUUID();
+    await store.createSession(directId, undefined, "direct");
+    await store.save(directId, [{ role: "user", content: "from cli" }]);
+    assert.equal((await store.load(directId))?.mode, "direct");
+
+    // 显式传入时仍以传入值为准（Web 清空/压缩路径）
+    await store.save(agentId, [], "ws-1", "agent");
+    assert.equal((await store.load(agentId))?.messages.length, 0);
+});
+
+test("save：已有记录损坏时不阻断写入，直接覆盖", async () => {
+    const { store, baseDir } = await makeStore();
+    const id = crypto.randomUUID();
+
+    await fs.mkdir(baseDir, { recursive: true });
+    await fs.writeFile(path.join(baseDir, `${id}.json`), "{broken", "utf8");
+
+    await store.save(id, [{ role: "user", content: "fresh" }], "ws-1", "agent");
+    const loaded = await store.load(id);
+    assert.equal(loaded?.messages.length, 1);
+    assert.equal(loaded?.workspaceId, "ws-1");
+    assert.equal(loaded?.mode, "agent");
+});

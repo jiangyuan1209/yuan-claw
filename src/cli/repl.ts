@@ -165,7 +165,8 @@ Commands:
         }
 
         if (userInput === "/save") {
-            await sessionStore.save(sessionId, messages);
+            // 记录当前模式，Web 端恢复该会话时据此分流；CLI 没有 Web 工作区实体，不写 workspaceId
+            await sessionStore.save(sessionId, messages, undefined, chatMode);
             console.log(`Session saved: ${sessionId}`);
             continue;
         }

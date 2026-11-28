@@ -127,6 +127,10 @@ export class SessionStore {
      * 持久化时保留完整消息，确保会话恢复后不丢失上下文。
      *
      * 仅过滤掉 system 消息（每次调用 LLM 时会重新构建）。
+     *
+     * 归属字段（workspaceId/mode）在创建时确定：未显式传入时继承磁盘上的
+     * 已有记录，避免 CLI 按 sessionId 续写等只带消息的调用方抹掉 Web 端
+     * 赖以分流模式与解析工作区的归属信息。
      */
     async save(
         sessionId: string,
@@ -140,14 +144,19 @@ export class SessionStore {
 
         await fs.mkdir(this.baseDir, { recursive: true });
 
+        // 损坏的记录当作不存在，让本次保存直接覆盖，而不是阻断写入
+        const existing = await this.load(sessionId).catch(() => null);
+        const finalWorkspaceId = workspaceId ?? existing?.workspaceId;
+        const finalMode = mode ?? existing?.mode;
+
         const persistedMessages = messages.filter((m) => m.role !== "system");
 
         const data: SessionData = {
             sessionId,
             messages: persistedMessages,
             updatedAt: new Date().toISOString(),
-            ...(workspaceId ? { workspaceId } : {}),
-            ...(mode ? { mode } : {}),
+            ...(finalWorkspaceId ? { workspaceId: finalWorkspaceId } : {}),
+            ...(finalMode ? { mode: finalMode } : {}),
         };
 
         const filePath = this.getFilePath(sessionId);
