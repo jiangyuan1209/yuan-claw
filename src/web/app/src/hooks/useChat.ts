@@ -392,7 +392,7 @@ export function useChat() {
         antdMessage.warning("连接已断开，正在重连...");
     }, []);
 
-    const { connected, sessionId, reconnect, clearSession } = useWebSocket({
+    const { connected, sessionId, reconnect } = useWebSocket({
         onEvent: handleEvent,
         onConnected: handleConnected,
         onDisconnected: handleDisconnected,
@@ -488,12 +488,34 @@ export function useChat() {
         [isProcessing],
     );
 
-    /** 清空当前对话（保留会话与工作区归属，仅清屏） */
-    const clearMessages = useCallback(() => {
-        resetConversationUi();
-        setHistoryChars(0);
-        clearSession();
-    }, [clearSession, resetConversationUi]);
+    /**
+     * 清空当前会话的历史消息，但保留会话 ID 与模式/工作区归属。
+     *
+     * 由服务端同步清空内存与磁盘记录（空记录仍带 mode/workspaceId），
+     * 不能只清 localStorage——那会让重连落到无磁盘记录的裸会话上，后续发消息被拒。
+     */
+    const clearMessages = useCallback(async () => {
+        const targetSessionId = sessionIdRef.current;
+        if (!targetSessionId) return;
+        if (isProcessing) {
+            antdMessage.warning("对话正在进行中，请结束后再清空");
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/session/${targetSessionId}/clear`, {
+                method: "POST",
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({ error: "清空失败" }));
+                throw new Error(data.error || `清空失败 (${res.status})`);
+            }
+            resetConversationUi();
+            setHistoryChars(0);
+        } catch (err) {
+            antdMessage.error(`清空失败: ${err instanceof Error ? err.message : "未知错误"}`);
+        }
+    }, [isProcessing, resetConversationUi]);
 
     /** 切换到指定历史会话，具体内容由服务端推送的 session_restored 填充 */
     const switchSession = useCallback(

@@ -671,6 +671,47 @@ async function main() {
         }
     });
 
+    // REST API: 清空指定会话的历史消息，但保留会话本身（模式与工作区归属不变）。
+    // 空记录立即落盘，刷新/重连后仍能解析出模式与归属，后续发消息不受影响。
+    app.post("/api/session/:id/clear", async (req, res) => {
+        const { id } = req.params;
+
+        if (!isValidSessionId(id)) {
+            res.status(400).json({ error: "Invalid session id" });
+            return;
+        }
+
+        if (runningSessions.has(id)) {
+            res.status(429).json({ error: "对话正在进行中，请结束后再清空" });
+            return;
+        }
+
+        try {
+            const memSession = sessions.get(id);
+            const diskData = await sessionStore.load(id);
+            if (!memSession && !diskData) {
+                res.status(404).json({ error: "Session not found" });
+                return;
+            }
+
+            // 内存中的 mode 可能尚未解析（刚连上还没发过消息），用磁盘记录补齐
+            const mode = memSession?.mode ?? diskData?.mode ?? "agent";
+            const workspaceId = memSession?.workspace?.id ?? diskData?.workspaceId;
+
+            if (memSession) {
+                memSession.messages = [];
+                memSession.mode = mode;
+            }
+            await sessionStore.save(id, [], workspaceId, mode);
+
+            res.json({ success: true, mode, workspaceId: workspaceId ?? null });
+        } catch (err) {
+            res.status(500).json({
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    });
+
     // REST API: 手动压缩指定会话的历史对话
     app.post("/api/session/:id/compress", async (req, res) => {
         const { id } = req.params;

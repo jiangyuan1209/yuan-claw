@@ -134,14 +134,9 @@ export function useWebSocket(options: UseWebSocketOptions) {
         }
     }, []);
 
-    /** 清除持久化的 sessionId（用于"新建对话"场景） */
-    const clearSession = useCallback(() => {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
-    }, []);
-
     /**
      * 建立 / 重建连接。
      * 传入 sessionId 可切换到指定会话；不传则沿用 localStorage 中的会话（自动重连场景）。
      */
-    return { connected, sessionId, send, reconnect: connect, clearSession };
+    return { connected, sessionId, send, reconnect: connect };
 }

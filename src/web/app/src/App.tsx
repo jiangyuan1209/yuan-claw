@@ -241,8 +241,11 @@ const App: React.FC = () => {
                             size="small"
                             danger
                             icon={<DeleteOutlined />}
-                            onClick={clearMessages}
-                            disabled={messages.length === 0}
+                            onClick={async () => {
+                                await clearMessages();
+                                refreshSessions();
+                            }}
+                            disabled={messages.length === 0 || isProcessing}
                         >
                             清空
                         </Button>

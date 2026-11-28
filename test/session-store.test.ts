@@ -145,3 +145,37 @@ test("mode：创建时确定并随保存持久化，direct 会话无需工作区
     assert.equal(meta.find((m) => m.sessionId === directId)?.mode, "direct");
     assert.equal(meta.find((m) => m.sessionId === agentId)?.mode, "agent");
 });
+
+test("清空历史：空记录仍保留 mode 与工作区归属，重连后可解析", async () => {
+    const { store } = await makeStore();
+
+    // agent 会话：清空后磁盘记录必须还在且带 workspaceId/mode，
+    // 否则刷新重连会落到无归属的裸会话上，后续发消息被拒
+    const agentId = crypto.randomUUID();
+    await store.createSession(agentId, "ws-1", "agent");
+    await store.save(agentId, [{ role: "user", content: "hi" }], "ws-1", "agent");
+    await store.save(agentId, [], "ws-1", "agent");
+
+    const cleared = await store.load(agentId);
+    assert.notEqual(cleared, null);
+    assert.equal(cleared?.messages.length, 0);
+    assert.equal(cleared?.mode, "agent");
+    assert.equal(cleared?.workspaceId, "ws-1");
+
+    // direct 会话同理，无工作区但 mode 必须保留
+    const directId = crypto.randomUUID();
+    await store.createSession(directId, undefined, "direct");
+    await store.save(directId, [{ role: "user", content: "hi" }], undefined, "direct");
+    await store.save(directId, [], undefined, "direct");
+
+    const clearedDirect = await store.load(directId);
+    assert.notEqual(clearedDirect, null);
+    assert.equal(clearedDirect?.messages.length, 0);
+    assert.equal(clearedDirect?.mode, "direct");
+
+    const meta = await store.listSessionsWithMeta();
+    const agentMeta = meta.find((m) => m.sessionId === agentId);
+    assert.equal(agentMeta?.messageCount, 0);
+    assert.equal(agentMeta?.preview, "(空对话)");
+    assert.equal(agentMeta?.workspaceId, "ws-1");
+});
