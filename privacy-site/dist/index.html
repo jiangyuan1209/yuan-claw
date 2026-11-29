@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YuanClaw 隐私政策 · Privacy Policy</title>
+<meta name="description" content="YuanClaw iOS App 隐私政策：数据全部存储在设备本地，模型请求直连你自行配置的第三方端点，开发者不收集、不中转、不存储任何对话数据。">
+<style>
+  :root {
+    --ink: #1f2329;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #1677ff;
+    --bg: #fafafa;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 28px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+  .app-name { color: var(--accent); }
+  .meta { color: var(--muted); font-size: 13px; margin: 0; }
+  .lang-switch { margin-top: 14px; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .lang-switch button {
+    appearance: none; border: 0; background: transparent; padding: 6px 18px;
+    font-size: 14px; color: var(--muted); cursor: pointer; font-family: inherit;
+  }
+  .lang-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h2 .no { color: var(--accent); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  p { margin: 8px 0; font-size: 15px; }
+  ul { margin: 8px 0; padding-left: 22px; font-size: 15px; }
+  li { margin: 6px 0; }
+  strong { font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .summary { border-left: 3px solid var(--accent); }
+  .summary p { margin: 4px 0; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 28px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) {
+    .page { padding: 20px 14px 48px; }
+    section { padding: 16px 16px; }
+    h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1><span class="app-name">YuanClaw</span> <span data-zh>隐私政策</span><span data-en hidden>Privacy Policy</span></h1>
+    <p class="meta">
+      <span data-zh>生效日期：2026 年 11 月 29 日 · 适用于 iOS App「YuanClaw」</span>
+      <span data-en hidden>Effective date: November 29, 2026 · Applies to the iOS app "YuanClaw"</span>
+    </p>
+    <div class="lang-switch" role="group" aria-label="Language / 语言">
+      <button type="button" id="btn-zh" aria-pressed="true">中文</button>
+      <button type="button" id="btn-en" aria-pressed="false">English</button>
+    </div>
+  </header>
+
+  <!-- ==================== 中文 ==================== -->
+  <div id="zh">
+    <section class="summary">
+      <p><strong>一句话摘要：</strong>YuanClaw 没有开发者服务器。你的全部数据只保存在你的设备上；对话内容从设备直接发送给你自己配置的第三方 AI 服务商。开发者不收集、不中转、不存储你的任何对话、密钥或个人信息，App 内无广告、无统计埋点、无追踪。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">1</span>我们是谁</h2>
+      <p>YuanClaw（以下简称「本应用」）是一款 iOS 上的 AI 直连对话工具，由独立开发者维护。本应用不含账号系统，不要求注册或登录，开发者不运营任何收集用户数据的后端服务。</p>
+      <p>联系方式：<a href="mailto:jiangy0329@163.com">jiangy0329@163.com</a></p>
+    </section>
+
+    <section>
+      <h2><span class="no">2</span>数据保存在哪里</h2>
+      <p>以下数据<strong>仅存储在你的设备本地</strong>，不会上传给开发者：</p>
+      <ul>
+        <li><strong>模型配置</strong>：Base URL、模型名、视觉模型名、百度搜索 URL 存于应用本地存储（AsyncStorage）；</li>
+        <li><strong>API Key</strong>（模型 Key、百度 Key）存于 <strong>iOS 钥匙串（Keychain）</strong>，不落明文；</li>
+        <li><strong>会话与消息历史</strong>、<strong>技能文档</strong>存于应用沙箱本地文件；</li>
+        <li><strong>合规偏好</strong>（如已同意 AI 内容披露）存于本地存储。</li>
+      </ul>
+      <p>卸载本应用会删除上述全部本地数据（含钥匙串中的 Key）。你也可以随时在 App 内删除单个会话或技能。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">3</span>对话内容会发给谁</h2>
+      <p>本应用是「直连」工具：你在设置中填写哪个第三方 AI 服务端点，对话数据就<strong>从你的设备直接发送到该端点</strong>，不经过开发者的任何服务器。具体包括：</p>
+      <ul>
+        <li><strong>模型服务商</strong>（由你配置，如阿里云百炼 DashScope 或任何 OpenAI 兼容端点）：接收你的消息文本、会话历史（含压缩摘要）、被选中的技能参考文本，用于生成回复；</li>
+        <li><strong>视觉模型端点</strong>（复用主配置）：当你发送图片时，图片内容发送给你配置的视觉模型用于文字识别；图片本体不在本地持久化，会话中只保留识别出的文字；</li>
+        <li><strong>百度搜索（千帆）</strong>（仅当你配置了百度 API Key 才启用）：接收本轮的搜索查询词，返回公开网页搜索结果。</li>
+      </ul>
+      <p>这些第三方对数据的处理遵循<strong>它们各自的隐私政策</strong>，请你在使用前自行了解并选择可信的服务商。开发者无法访问、控制或存储上述传输的任何内容。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">4</span>内容举报</h2>
+      <p>你可以对任意 AI 回复发起举报。举报通过<strong>你自己的邮件客户端</strong>发送（mailto），收件人为开发者支持邮箱。邮件正文包含：举报理由、你填写的补充说明、会话 ID、应用版本、时间与被举报回复的摘录（最多 500 字）。是否发送由你决定；开发者仅通过该邮箱接收你主动提交的举报内容，用于处理不良内容反馈。</p>
+      <p>「隐藏此回复」只在你设备本地移除该条消息，不涉及任何网络传输。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">5</span>我们不做什么</h2>
+      <ul>
+        <li>不收集个人信息用于开发者自己的分析或营销；</li>
+        <li>无广告、无第三方统计/埋点 SDK、无跨应用追踪（不请求 ATT 授权）；</li>
+        <li>不出售、出租或共享你的数据给任何第三方（第 3 节所述你自行配置的服务商除外）；</li>
+        <li>不访问你的通讯录、位置、麦克风；相册仅在你主动点击「图片」按钮时按系统授权读取所选图片。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="no">6</span>AI 生成内容披露</h2>
+      <p>本应用的回复由你自行配置的第三方 AI 模型实时生成，可能包含错误、过时或不适当的信息，仅供参考，不构成任何专业建议。首次启动时 App 会展示该说明，每条 AI 回复带有「AI 生成」标记，并提供举报与隐藏入口。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">7</span>儿童隐私</h2>
+      <p>本应用不面向 13 岁以下儿童设计，也不会有意识地收集儿童个人信息。由于对话内容取决于用户自行配置的模型与输入，建议未成年人在监护人指导下使用。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">8</span>你的权利与数据删除</h2>
+      <p>全部数据都在你的设备上，你可以随时：</p>
+      <ul>
+        <li>在 App 内删除任意会话、技能；</li>
+        <li>在设置中清除或更换 API Key；</li>
+        <li>卸载 App 以删除全部本地数据。</li>
+      </ul>
+      <p>开发者不持有你的数据副本，因此无需向开发者申请导出或删除。已发送给你配置的第三方服务商的数据，请按该服务商的政策行使权利。</p>
+    </section>
+
+    <section>
+      <h2><span class="no">9</span>政策更新与联系我们</h2>
+      <p>本政策如有更新，将在本页面发布并更新生效日期；重大变化会在 App 内提示。如有疑问、投诉或数据相关请求，请联系：<a href="mailto:jiangy0329@163.com">jiangy0329@163.com</a>。</p>
+    </section>
+  </div>
+
+  <!-- ==================== English ==================== -->
+  <div id="en" hidden>
+    <section class="summary">
+      <p><strong>Summary:</strong> YuanClaw has no developer-operated servers. All of your data stays on your device; chat content is sent directly from your device to the third-party AI provider you configure yourself. The developer does not collect, relay, or store any of your conversations, keys, or personal information. The app contains no ads, no analytics, and no tracking.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">1</span>Who we are</h2>
+      <p>YuanClaw (the "App") is a direct-connect AI chat tool for iOS, maintained by an independent developer. The App has no account system, requires no registration or login, and the developer operates no backend service that collects user data.</p>
+      <p>Contact: <a href="mailto:jiangy0329@163.com">jiangy0329@163.com</a></p>
+    </section>
+
+    <section>
+      <h2><span class="no">2</span>Where your data is stored</h2>
+      <p>The following data is stored <strong>only on your device</strong> and is never uploaded to the developer:</p>
+      <ul>
+        <li><strong>Model configuration</strong>: base URL, model name, vision model name, and Baidu search URL in local app storage (AsyncStorage);</li>
+        <li><strong>API keys</strong> (model key, Baidu key) in the <strong>iOS Keychain</strong>, never in plain text;</li>
+        <li><strong>Chat sessions and message history</strong> and <strong>skill documents</strong> in local files inside the app sandbox;</li>
+        <li><strong>Compliance preferences</strong> (e.g., acceptance of the AI content disclosure) in local storage.</li>
+      </ul>
+      <p>Uninstalling the App deletes all of the above local data, including keys in the Keychain. You can also delete individual sessions or skills in the App at any time.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">3</span>Who your chat content is sent to</h2>
+      <p>The App is a "direct-connect" tool: whichever third-party AI endpoint you enter in Settings receives your chat data <strong>directly from your device</strong>, without passing through any developer server. Specifically:</p>
+      <ul>
+        <li><strong>Your model provider</strong> (configured by you, e.g., Alibaba Cloud DashScope or any OpenAI-compatible endpoint): receives your message text, conversation history (including compression summaries), and selected skill reference text to generate replies;</li>
+        <li><strong>The vision model endpoint</strong> (reuses the main configuration): when you send images, image content is sent to your configured vision model for text recognition (OCR). Images themselves are not persisted locally; only the recognized text is kept in the session;</li>
+        <li><strong>Baidu Search (Qianfan)</strong> (enabled only if you configure a Baidu API key): receives the search query for the current turn and returns public web search results.</li>
+      </ul>
+      <p>These third parties process data under <strong>their own privacy policies</strong>. Please review them and choose providers you trust before use. The developer cannot access, control, or store any of this transmitted content.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">4</span>Content reporting</h2>
+      <p>You can report any AI reply. Reports are sent through <strong>your own mail client</strong> (mailto) to the developer's support mailbox. The email body contains: the report reason, your optional details, the session ID, app version, timestamp, and an excerpt of the reported reply (up to 500 characters). Sending is your choice; the developer only receives reports you actively submit, to handle feedback about inappropriate content.</p>
+      <p>"Hide this reply" removes the message locally on your device only and involves no network transmission.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">5</span>What we do not do</h2>
+      <ul>
+        <li>We do not collect personal information for our own analytics or marketing;</li>
+        <li>No ads, no third-party analytics/tracking SDKs, no cross-app tracking (no ATT prompt);</li>
+        <li>We do not sell, rent, or share your data with any third party (other than the providers you configure yourself, described in Section 3);</li>
+        <li>We do not access your contacts, location, or microphone. The photo library is read only for images you explicitly pick via the "Images" button, under system permission.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="no">6</span>AI-generated content disclosure</h2>
+      <p>Replies in the App are generated in real time by third-party AI models you configure yourself. They may contain errors, outdated or inappropriate information, are for reference only, and do not constitute professional advice. The App shows this notice on first launch, tags every AI reply as "AI-generated", and provides report and hide controls.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">7</span>Children's privacy</h2>
+      <p>The App is not designed for children under 13 and does not knowingly collect their personal information. Because chat content depends on the model and input configured by the user, minors should use the App under parental guidance.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">8</span>Your rights and data deletion</h2>
+      <p>All data lives on your device. You can at any time:</p>
+      <ul>
+        <li>Delete any session or skill in the App;</li>
+        <li>Clear or replace API keys in Settings;</li>
+        <li>Uninstall the App to remove all local data.</li>
+      </ul>
+      <p>The developer holds no copy of your data, so there is no need to request export or deletion from the developer. For data already sent to your configured third-party providers, exercise your rights under their policies.</p>
+    </section>
+
+    <section>
+      <h2><span class="no">9</span>Changes and contact</h2>
+      <p>If this policy changes, we will post the update on this page with a new effective date; material changes will be noted in the App. For questions, complaints, or data-related requests, contact: <a href="mailto:jiangy0329@163.com">jiangy0329@163.com</a>.</p>
+    </section>
+  </div>
+
+  <footer>
+    <span data-zh>YuanClaw · 本页面为 App 的唯一官方隐私政策</span>
+    <span data-en hidden>YuanClaw · This page is the App's only official privacy policy</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var zh = document.getElementById("zh");
+  var en = document.getElementById("en");
+  var btnZh = document.getElementById("btn-zh");
+  var btnEn = document.getElementById("btn-en");
+  var zhNodes = document.querySelectorAll("[data-zh]");
+  var enNodes = document.querySelectorAll("[data-en]");
+
+  function setLang(lang) {
+    var isZh = lang === "zh";
+    zh.hidden = !isZh;
+    en.hidden = isZh;
+    btnZh.setAttribute("aria-pressed", String(isZh));
+    btnEn.setAttribute("aria-pressed", String(!isZh));
+    document.documentElement.lang = isZh ? "zh-CN" : "en";
+    zhNodes.forEach(function (n) { n.hidden = !isZh; });
+    enNodes.forEach(function (n) { n.hidden = isZh; });
+    try { localStorage.setItem("privacy-lang", lang); } catch (e) {}
+  }
+
+  btnZh.addEventListener("click", function () { setLang("zh"); });
+  btnEn.addEventListener("click", function () { setLang("en"); });
+
+  var saved = null;
+  try { saved = localStorage.getItem("privacy-lang"); } catch (e) {}
+  if (saved === "en") setLang("en");
+})();
+</script>
+</body>
+</html>

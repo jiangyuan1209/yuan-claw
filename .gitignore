@@ -53,3 +53,7 @@ dist
 docs
 
 demos
+
+# 隐私政策页源文件随仓库保存（Qoder Sites 发布产物）
+!privacy-site/dist/
+!privacy-site/dist/**
