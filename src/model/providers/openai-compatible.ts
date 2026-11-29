@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import type { Fetch } from "openai/core";
 import type { ChatCompletionContentPart } from "openai/resources/chat/completions";
 import type { ChatMessage } from "../../memory/types.js";
 import type { AppConfig } from "../../config/load-config.js";
@@ -6,6 +7,8 @@ import type { AppConfig } from "../../config/load-config.js";
 type CreateOpenAICompatibleClientOptions = {
     model?: string;
     config?: AppConfig;
+    /** 测试缝：注入 fetch 实现（OpenAI SDK 原生支持），生产不传 */
+    fetch?: Fetch;
 };
 
 export function createOpenAICompatibleClient(
@@ -17,7 +20,7 @@ export function createOpenAICompatibleClient(
 
     const baseURL = config.MODEL_BASE_URL
 
-    const model = config.MODEL_NAME ?? "gpt-4o-mini"
+    const model = options.model ?? config.MODEL_NAME ?? "gpt-4o-mini"
 
     if (!apiKey) {
         throw new Error(
@@ -28,6 +31,7 @@ export function createOpenAICompatibleClient(
     const client = new OpenAI({
         apiKey,
         baseURL,
+        fetch: options.fetch,
     });
 
     return {
