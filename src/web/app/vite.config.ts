@@ -23,7 +23,7 @@ export default defineConfig({
         },
     },
     build: {
-        outDir: path.resolve(__dirname, "../../../web-dist"),
+        outDir: path.resolve(import.meta.dirname, "../../../web-dist"),
         emptyOutDir: true,
     },
 });
