@@ -84,6 +84,48 @@ function sendJson(ws: WebSocket | null, payload: Record<string, unknown>): void 
     }
 }
 
+/**
+ * Agent 反问用户（ask_user）时挂起的选择请求。
+ * 循环 await 的 Promise 由 POST /api/user-choice 答复后 resolve。
+ */
+type PendingUserChoice = {
+    sessionId: string;
+    question: string;
+    options: string[];
+    resolve: (answer: string) => void;
+    reject: (error: Error) => void;
+    /** 断线后的宽限定时器：超时仍未重连/答复则 reject，避免循环永久挂起 */
+    disconnectTimer: ReturnType<typeof setTimeout> | null;
+};
+
+/** 断线宽限：给前端自动重连留出时间，期间重连会重发待答复的提问 */
+const USER_CHOICE_DISCONNECT_GRACE_MS = 15_000;
+
+function makeUserChoiceRequester(
+    session: ChatSession,
+    pendingUserChoices: Map<string, PendingUserChoice>,
+): (question: string, options: string[]) => Promise<string> {
+    return (question, options) =>
+        new Promise<string>((resolve, reject) => {
+            const requestId = crypto.randomUUID();
+            pendingUserChoices.set(requestId, {
+                sessionId: session.id,
+                question,
+                options,
+                resolve,
+                reject,
+                disconnectTimer: null,
+            });
+            sendJson(session.ws, {
+                type: "user_choice_request",
+                requestId,
+                sessionId: session.id,
+                question,
+                options,
+            });
+        });
+}
+
 async function main() {
     // Initialize config (same as CLI does)
     await ensureUserConfigInitialized();
@@ -194,6 +236,9 @@ async function main() {
     // Track sessions currently running an agent loop to prevent duplicates
     const runningSessions = new Set<string>();
 
+    // Agent 反问用户时挂起的选择请求（requestId → resolver），由 /api/user-choice 答复
+    const pendingUserChoices = new Map<string, PendingUserChoice>();
+
     // WebSocket server for real-time events
     const server = app.listen(Number(process.env.PORT ?? DEFAULT_PORT), bindHost, () => {
         const port = (server.address() as import("net").AddressInfo).port;
@@ -289,6 +334,22 @@ async function main() {
         };
         sessions.set(sessionId, session);
 
+        // 断线宽限期内重连：撤销挂起提问的超时取消，并把提问重发给新连接
+        for (const [requestId, pending] of pendingUserChoices) {
+            if (pending.sessionId !== sessionId) continue;
+            if (pending.disconnectTimer) {
+                clearTimeout(pending.disconnectTimer);
+                pending.disconnectTimer = null;
+            }
+            sendJson(ws, {
+                type: "user_choice_request",
+                requestId,
+                sessionId,
+                question: pending.question,
+                options: pending.options,
+            });
+        }
+
         console.log(`WebSocket connected: ${sessionId}${requestedSessionId ? " (restored)" : ""}`);
 
         // Send session ID to client, along with whether this is a restored session
@@ -348,6 +409,21 @@ async function main() {
                     });
                 }
                 sessions.delete(sessionId);
+            }
+
+            // 有挂起的反问时不能立刻 reject（前端可能马上自动重连），
+            // 宽限期后仍无新连接接管才取消选择、让循环以 run_error 收尾，
+            // 否则 runningSessions 会被永久占住，该会话再也发不了消息。
+            for (const [requestId, pending] of pendingUserChoices) {
+                if (pending.sessionId !== sessionId) continue;
+                const current = sessions.get(sessionId);
+                if (current && current.ws !== ws) continue;
+                pending.disconnectTimer = setTimeout(() => {
+                    const entry = pendingUserChoices.get(requestId);
+                    if (!entry) return;
+                    pendingUserChoices.delete(requestId);
+                    entry.reject(new Error("用户已断开连接，本次选择已取消"));
+                }, USER_CHOICE_DISCONNECT_GRACE_MS);
             }
         });
 
@@ -480,6 +556,7 @@ async function main() {
                       workspace ? getToolsForRoot(workspace.primaryDir) : baseTools,
                       modelClient,
                       sessionStore,
+                      makeUserChoiceRequester(session, pendingUserChoices),
                   );
         run.finally(() => {
                 runningSessions.delete(session.id);
@@ -495,6 +572,47 @@ async function main() {
                     });
                 }
             });
+    });
+
+    // REST API: 答复 Agent 的反问（ask_user）。resolve 挂起的 Promise，循环继续执行
+    app.post("/api/user-choice", (req, res) => {
+        const { requestId, answer } = req.body as {
+            requestId?: string;
+            answer?: string;
+        };
+
+        if (
+            !requestId ||
+            typeof requestId !== "string" ||
+            typeof answer !== "string" ||
+            !answer.trim()
+        ) {
+            res.status(400).json({ error: "Missing 'requestId' or non-empty 'answer'" });
+            return;
+        }
+
+        const pending = pendingUserChoices.get(requestId);
+        if (!pending) {
+            res.status(404).json({ error: "该提问已失效（已答复、已取消或对话已结束）" });
+            return;
+        }
+
+        pendingUserChoices.delete(requestId);
+        if (pending.disconnectTimer) {
+            clearTimeout(pending.disconnectTimer);
+        }
+        pending.resolve(answer.trim());
+
+        // 广播给该会话当前的连接（断线重连后可能已不是发起提问时的那条 ws）
+        const current = sessions.get(pending.sessionId);
+        sendJson(current?.ws ?? null, {
+            type: "user_choice_answered",
+            requestId,
+            sessionId: pending.sessionId,
+            answer: answer.trim(),
+        });
+
+        res.json({ success: true });
     });
 
     // REST API: OCR — 使用视觉模型从图片中提取文字
@@ -962,8 +1080,12 @@ function extractDisplayMessages(messages: ChatMessage[]): Array<{ role: "user" |
                         result.push({ role: "assistant", content: parsed.message });
                         continue;
                     }
-                    // tool_call / ask_confirmation → 跳过
-                    if (parsed.type === "tool_call" || parsed.type === "ask_confirmation") {
+                    // tool_call / ask_confirmation / ask_user → 跳过
+                    if (
+                        parsed.type === "tool_call" ||
+                        parsed.type === "ask_confirmation" ||
+                        parsed.type === "ask_user"
+                    ) {
                         continue;
                     }
                 } catch {
@@ -1063,6 +1185,7 @@ async function runAgentLoop(
     tools: Map<string, import("../tools/types.js").Tool>,
     modelClient: ModelClient,
     sessionStore: SessionStore,
+    requestUserChoice: (question: string, options: string[]) => Promise<string>,
 ) {
     const { bus: eventBus, hasTerminated } = createRunEventBus(session.ws);
 
@@ -1076,6 +1199,8 @@ async function runAgentLoop(
             previousMessages: session.messages,
             approvalMode: "always-allow",
             requestApproval: undefined,
+            // ask_user 不受 always-allow 影响：选择必须真正到达用户
+            requestUserChoice,
             workspace: session.workspace
                 ? {
                       name: session.workspace.name,

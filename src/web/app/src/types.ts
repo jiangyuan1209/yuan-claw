@@ -69,6 +69,25 @@ export type AgentEvent =
      * items 为全量清单，直接整体替换前端状态即可，无需做增量合并。
      */
     | { type: "plan_update"; items: PlanItem[] }
+    /**
+     * Agent 反问用户（ask_user）：循环在服务端挂起，等用户点选选项或手动输入。
+     * 前端渲染选项面板，答复走 POST /api/user-choice { requestId, answer }。
+     * 断线重连后服务端会重发仍未答复的提问。
+     */
+    | {
+          type: "user_choice_request";
+          requestId: string;
+          sessionId: string;
+          question: string;
+          options: string[];
+      }
+    /** 反问已被答复（可能来自其他标签页），前端据此把选项面板定格为已选状态 */
+    | {
+          type: "user_choice_answered";
+          requestId: string;
+          sessionId: string;
+          answer: string;
+      }
     /** Agent 循环结束时的最终回复消息（Agent 模式下由 parseAgentResponse 解析出的 final 结果） */
     | { type: "assistant"; message: string }
     /**
@@ -86,7 +105,7 @@ export type AgentEvent =
     | {
           type: "run_error";
           step: number;
-          stage: "model_generate" | "parse_agent_response" | "confirmation" | "server";
+          stage: "model_generate" | "parse_agent_response" | "confirmation" | "user_choice" | "server";
           error: string;
       }
     /** Agent 循环正常结束，reason 为 "final"（得到最终回答）或 "max_steps_exceeded"（超出最大步数） */
@@ -193,6 +212,17 @@ export type PlanItem = {
 };
 
 /**
+ * Agent 反问用户的一次选择请求（仅助手消息）。
+ * answer 为空表示尚未答复；答复后定格展示所选/所输入的内容。
+ */
+export type UserChoice = {
+    requestId: string;
+    question: string;
+    options: string[];
+    answer?: string;
+};
+
+/**
  * 前端消息类型。
  * 注意：这与后端的 ChatMessage（src/memory/types.ts）不同，
  * 前端版本增加了 id、timestamp、toolEvents、debugEvents 等 UI 专用字段。
@@ -215,6 +245,11 @@ export type ChatMessage = {
      * 运行中随 plan_update 实时刷新，run 结束时定格为最终状态。
      */
     planItems?: PlanItem[];
+    /**
+     * 本轮 Agent 反问用户的选择请求列表（仅助手消息）。
+     * 运行中可交互答复，run 结束后定格展示；未答复即中止的显示为已失效。
+     */
+    userChoices?: UserChoice[];
     /**
      * 直连模式下本轮选中的参考技能名称（仅助手消息）。
      * 技能内容仅作为回答的参考资料（类 RAG），随 planning 事件到达，

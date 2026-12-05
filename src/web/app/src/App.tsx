@@ -63,6 +63,7 @@ const App: React.FC = () => {
         isCompressing,
         compressCurrentSession,
         sendMessage,
+        answerUserChoice,
         clearMessages,
         switchSession,
         newSessionInWorkspace,
@@ -301,13 +302,18 @@ const App: React.FC = () => {
                                         isTyping={
                                             msg.id === currentAssistantMsg?.id &&
                                             !msg.content &&
-                                            isProcessing
+                                            isProcessing &&
+                                            !msg.userChoices?.some((c) => c.answer === undefined)
                                         }
                                         isStreaming={
                                             msg.id === currentAssistantMsg?.id &&
                                             isStreaming
                                         }
                                         debug={debug}
+                                        choiceInteractive={
+                                            msg.id === currentAssistantMsg?.id && isProcessing
+                                        }
+                                        onAnswerChoice={answerUserChoice}
                                     />
                                 ))}
                             </div>

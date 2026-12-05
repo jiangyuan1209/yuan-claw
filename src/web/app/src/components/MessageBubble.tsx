@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from "react";
-import { Tag, Tooltip, Typography, Avatar, Collapse, Image } from "antd";
-import { CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, CodeOutlined, PaperClipOutlined, OrderedListOutlined, ReadOutlined } from "@ant-design/icons";
+import React, { useEffect, useRef, useState } from "react";
+import { Tag, Tooltip, Typography, Avatar, Collapse, Image, Button, Input, Space } from "antd";
+import { CheckCircleOutlined, LoadingOutlined, CloseCircleOutlined, CodeOutlined, PaperClipOutlined, OrderedListOutlined, ReadOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import { Bubble } from "@ant-design/x";
-import type { ChatMessage, DebugEvent, PlanItem, ToolEvent } from "../types";
+import type { ChatMessage, DebugEvent, PlanItem, ToolEvent, UserChoice } from "../types";
 
 const { Text } = Typography;
 
@@ -260,17 +260,120 @@ function SkillsReferenceBar({ skills }: { skills: string[] }) {
     );
 }
 
+/**
+ * Agent 反问用户（ask_user）的选项面板。
+ *
+ * 服务端循环正挂起等待答复：点选某个选项、或手动输入其他答案后
+ * POST /api/user-choice，循环拿到答案继续执行。
+ * 答复后定格为已选状态；本轮已中止（interactive=false）时禁用交互。
+ */
+function UserChoicePanel({
+    choice,
+    interactive,
+    onAnswer,
+}: {
+    choice: UserChoice;
+    interactive: boolean;
+    onAnswer?: (requestId: string, answer: string) => void;
+}) {
+    const [customAnswer, setCustomAnswer] = useState("");
+    const answered = choice.answer !== undefined;
+    const disabled = answered || !interactive;
+
+    const submitCustom = () => {
+        if (!customAnswer.trim() || disabled) return;
+        onAnswer?.(choice.requestId, customAnswer.trim());
+    };
+
+    return (
+        <div
+            style={{
+                marginBottom: 8,
+                padding: "8px 10px",
+                background: "#e6f4ff",
+                border: "1px solid #91caff",
+                borderRadius: 6,
+            }}
+        >
+            <div style={{ marginBottom: 6 }}>
+                <Text style={{ fontSize: 12, color: "#0958d9" }}>
+                    <QuestionCircleOutlined style={{ marginRight: 4 }} />
+                    Agent 需要你选择
+                </Text>
+            </div>
+            <div
+                style={{
+                    fontSize: 13,
+                    marginBottom: 8,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                }}
+            >
+                {choice.question}
+            </div>
+            {answered ? (
+                <Tag color="blue" style={{ whiteSpace: "normal", height: "auto", padding: "2px 8px" }}>
+                    已选择：{choice.answer}
+                </Tag>
+            ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {choice.options.map((option) => (
+                        <Button
+                            key={option}
+                            size="small"
+                            block
+                            disabled={disabled}
+                            onClick={() => onAnswer?.(choice.requestId, option)}
+                            style={{ textAlign: "left", whiteSpace: "normal", height: "auto" }}
+                        >
+                            {option}
+                        </Button>
+                    ))}
+                    <Space.Compact style={{ width: "100%" }}>
+                        <Input
+                            size="small"
+                            placeholder="其他选项：手动输入…"
+                            value={customAnswer}
+                            disabled={disabled}
+                            onChange={(e) => setCustomAnswer(e.target.value)}
+                            onPressEnter={submitCustom}
+                        />
+                        <Button
+                            size="small"
+                            type="primary"
+                            disabled={disabled || !customAnswer.trim()}
+                            onClick={submitCustom}
+                        >
+                            提交
+                        </Button>
+                    </Space.Compact>
+                    {!interactive && (
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                            该提问已失效（本轮对话已结束或连接已断开）
+                        </Text>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 interface MessageBubbleProps {
     message: ChatMessage;
     isTyping?: boolean;
     isStreaming?: boolean;
     debug?: boolean;
+    /** 反问面板是否可交互：仅当前正在运行的助手消息可答复 */
+    choiceInteractive?: boolean;
+    onAnswerChoice?: (requestId: string, answer: string) => void;
 }
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
     message,
     isTyping = false,
     isStreaming = false,
     debug = false,
+    choiceInteractive = false,
+    onAnswerChoice,
 }) => {
     useCursorStyle();
     const isUser = message.role === "user";
@@ -295,6 +398,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 <SkillsReferenceBar skills={message.referencedSkills} />
             )}
             {message.planItems && <PlanPanel items={message.planItems} />}
+            {message.userChoices?.map((choice) => (
+                <UserChoicePanel
+                    key={choice.requestId}
+                    choice={choice}
+                    interactive={choiceInteractive}
+                    onAnswer={onAnswerChoice}
+                />
+            ))}
             {message.toolEvents && message.toolEvents.length > 0 && (
                 <ToolEventsBar events={message.toolEvents} />
             )}

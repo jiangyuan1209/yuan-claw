@@ -8,6 +8,7 @@ import type {
     ImageAttachment,
     PlanItem,
     ToolEvent,
+    UserChoice,
     Workspace,
 } from "../types";
 import { useWebSocket } from "./useWebSocket";
@@ -118,7 +119,8 @@ export function useChat() {
                 pending.content.length > 0 ||
                 (pending.toolEvents?.length ?? 0) > 0 ||
                 (pending.debugEvents?.length ?? 0) > 0 ||
-                (pending.planItems?.length ?? 0) > 0;
+                (pending.planItems?.length ?? 0) > 0 ||
+                (pending.userChoices?.length ?? 0) > 0;
             if (!hasTrace) return;
 
             setMessages((prev) => [
@@ -328,6 +330,40 @@ export function useChat() {
                 break;
             }
 
+            // Agent 反问用户：把问题与选项挂到当前助手消息上，渲染可交互的选项面板。
+            // 服务端循环正挂起等待答复（POST /api/user-choice），isProcessing 保持 true。
+            case "user_choice_request": {
+                if (event.sessionId !== sessionIdRef.current) break;
+                const choice: UserChoice = {
+                    requestId: event.requestId,
+                    question: event.question,
+                    options: event.options,
+                };
+                setAssistantMsg((prev) =>
+                    prev
+                        ? { ...prev, userChoices: [...(prev.userChoices ?? []), choice] }
+                        : prev,
+                );
+                break;
+            }
+
+            // 反问已答复（可能来自其他标签页）：定格选项面板为已选状态
+            case "user_choice_answered": {
+                if (event.sessionId !== sessionIdRef.current) break;
+                setAssistantMsg((prev) => {
+                    if (!prev?.userChoices) return prev;
+                    return {
+                        ...prev,
+                        userChoices: prev.userChoices.map((c) =>
+                            c.requestId === event.requestId
+                                ? { ...c, answer: event.answer }
+                                : c,
+                        ),
+                    };
+                });
+                break;
+            }
+
             // Agent 最终回复：将占位消息固化到消息列表中，清空占位
             case "assistant": {
                 const pending = assistantMsgRef.current;
@@ -340,6 +376,8 @@ export function useChat() {
                     debugEvents: pending?.debugEvents ?? [],
                     // 定格本轮的最终计划状态，作为该轮对话的一部分留存展示
                     planItems: pending?.planItems ?? [],
+                    // 定格本轮的反问与用户选择
+                    userChoices: pending?.userChoices ?? [],
                     // 定格本轮选中的参考技能（直连模式）
                     referencedSkills: pending?.referencedSkills,
                 };
@@ -370,7 +408,7 @@ export function useChat() {
              * parse_agent_response 是**可恢复**错误：服务端塞入纠正提示后 continue，
              * 循环还在跑。此时不能复位 isProcessing、更不能清掉占位消息，
              * 否则后续 tool_* / assistant 事件无处可挂。
-             * 其余 stage（model_generate / confirmation）服务端会直接抛出，本轮终止。
+             * 其余 stage（model_generate / confirmation / user_choice）服务端会直接抛出，本轮终止。
              */
             case "run_error":
                 if (event.stage === "parse_agent_response") {
@@ -488,6 +526,27 @@ export function useChat() {
         },
         [isProcessing],
     );
+
+    /**
+     * 答复 Agent 的反问（ask_user）：点选选项或手动输入后提交，
+     * 服务端 resolve 挂起的循环继续执行。面板状态由 user_choice_answered 广播更新。
+     */
+    const answerUserChoice = useCallback(async (requestId: string, answer: string) => {
+        if (!answer.trim()) return;
+        try {
+            const res = await fetch("/api/user-choice", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ requestId, answer: answer.trim() }),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({ error: "提交失败" }));
+                throw new Error(data.error || `提交失败 (${res.status})`);
+            }
+        } catch (err) {
+            antdMessage.error(`提交选择失败: ${err instanceof Error ? err.message : "未知错误"}`);
+        }
+    }, []);
 
     /**
      * 清空当前会话的历史消息，但保留会话 ID 与模式/工作区归属。
@@ -656,6 +715,7 @@ export function useChat() {
         isCompressing,
         compressCurrentSession,
         sendMessage,
+        answerUserChoice,
         clearMessages,
         switchSession,
         newSessionInWorkspace,
