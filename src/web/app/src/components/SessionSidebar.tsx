@@ -6,6 +6,7 @@ import {
     MessageOutlined,
     FolderOutlined,
     AppstoreOutlined,
+    RobotOutlined,
 } from "@ant-design/icons";
 import type { SessionMeta, Workspace } from "../types";
 
@@ -24,6 +25,8 @@ interface SessionSidebarProps {
     onSelectSession: (sessionId: string) => void;
     /** 在某个工作区下新建 Agent 对话 */
     onNewSessionInWorkspace: (workspaceId: string) => void;
+    /** 新建无工作区的 Agent 对话（可读写任意目录，未指明位置时先询问） */
+    onNewAgentSession: () => void;
     /** 新建直连对话（无需工作区） */
     onNewDirectSession: () => void;
     onCreateWorkspace: () => void;
@@ -49,10 +52,10 @@ function formatTime(isoString: string): string {
 /**
  * SessionSidebar — 按工作区分组的历史对话侧边栏。
  *
- * Agent 对话在工作区下创建，因此主体是「工作区 → 其下对话」的两级结构，
+ * 工作区下的 Agent 对话按「工作区 → 其下对话」两级分组，
  * 每个工作区右侧的 + 按钮用于在该工作区下新建 Agent 对话。
- * 直连对话不需要工作区，单独归到「直连对话」一组，顶部按钮可新建。
- * 没有工作区归属的旧版本历史对话归到末尾一组，只能查看不能继续。
+ * 无工作区的 Agent 对话（含旧版本遗留会话）归到「Agent 对话 · 无工作区」一组，
+ * 可继续对话（可读写任意目录，未指明位置时模型先询问）；直连对话单独归到「直连对话」一组。
  */
 export const SessionSidebar: React.FC<SessionSidebarProps> = ({
     activeSessionId,
@@ -62,6 +65,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
     collapsed,
     onSelectSession,
     onNewSessionInWorkspace,
+    onNewAgentSession,
     onNewDirectSession,
     onCreateWorkspace,
     onDeleteSession,
@@ -71,7 +75,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
 
     if (collapsed) return null;
 
-    const renderSession = (session: SessionMeta, canChat: boolean) => {
+    const renderSession = (session: SessionMeta) => {
         const isActive = session.sessionId === activeSessionId;
         return (
             <div
@@ -114,7 +118,6 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                                 fontSize: 13,
                                 fontWeight: isActive ? 500 : 400,
                                 display: "block",
-                                opacity: canChat ? 1 : 0.6,
                             }}
                         >
                             <MessageOutlined style={{ marginRight: 6, fontSize: 11 }} />
@@ -225,7 +228,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                             暂无对话，点 + 新建
                         </Text>
                     ) : (
-                        groupSessions.map((s) => renderSession(s, true))
+                        groupSessions.map((s) => renderSession(s))
                     )}
                 </div>
             </div>
@@ -233,7 +236,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
     };
 
     const directSessions = sessions.filter((s) => s.mode === "direct");
-    const orphanSessions = sessions.filter(
+    const freeAgentSessions = sessions.filter(
         (s) =>
             s.mode !== "direct" &&
             (!s.workspaceId || !workspaces.some((w) => w.id === s.workspaceId)),
@@ -250,7 +253,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                 borderRight: `1px solid ${token.colorBorderSecondary}`,
             }}
         >
-            {/* 头部：新建工作区（Agent 对话）/ 新建直连对话 */}
+            {/* 头部：新建工作区 / 无工作区 Agent 对话 / 直连对话 */}
             <div
                 style={{
                     padding: "12px 16px",
@@ -260,6 +263,16 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                 <Button type="primary" icon={<PlusOutlined />} block onClick={onCreateWorkspace}>
                     新建工作区
                 </Button>
+                <Tooltip title="无需选择工作区，可读写任意目录；未指明文件位置时 Agent 会先向你询问">
+                    <Button
+                        icon={<RobotOutlined />}
+                        block
+                        onClick={onNewAgentSession}
+                        style={{ marginTop: 8 }}
+                    >
+                        新建 Agent 对话
+                    </Button>
+                </Tooltip>
                 <Tooltip title="直连模式无需工作区，直接对话大模型；技能仅作为对话的参考内容">
                     <Button
                         icon={<MessageOutlined />}
@@ -286,10 +299,10 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                     <div style={{ textAlign: "center", padding: 24 }}>
                         <Spin size="small" />
                     </div>
-                ) : workspaces.length === 0 && directSessions.length === 0 && orphanSessions.length === 0 ? (
+                ) : workspaces.length === 0 && directSessions.length === 0 && freeAgentSessions.length === 0 ? (
                     <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description="还没有对话，创建工作区或新建直连对话"
+                        description="还没有对话，新建 Agent 对话或直连对话"
                         style={{ marginTop: 40 }}
                     />
                 ) : (
@@ -329,12 +342,12 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                                     </Tooltip>
                                 </div>
                                 <div style={{ padding: "6px 0 0 10px" }}>
-                                    {directSessions.map((s) => renderSession(s, true))}
+                                    {directSessions.map((s) => renderSession(s))}
                                 </div>
                             </div>
                         )}
 
-                        {orphanSessions.length > 0 && (
+                        {freeAgentSessions.length > 0 && (
                             <div style={{ marginBottom: 12 }}>
                                 <div
                                     style={{
@@ -346,21 +359,30 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                                         background: token.colorFillQuaternary,
                                     }}
                                 >
-                                    <Text
-                                        ellipsis
-                                        style={{ flex: 1, fontSize: 12, fontWeight: 600 }}
-                                        type="secondary"
-                                    >
-                                        未关联工作区
-                                    </Text>
-                                    <Tooltip title="这些对话来自旧版本，只能查看历史，无法继续对话">
-                                        <Text type="secondary" style={{ fontSize: 11 }}>
-                                            只读
+                                    <RobotOutlined style={{ color: token.colorPrimary, flexShrink: 0 }} />
+                                    <Tooltip title="未关联工作区的 Agent 对话：可读写任意目录，未指明文件位置时 Agent 会先向你询问">
+                                        <Text
+                                            ellipsis
+                                            style={{ flex: 1, fontSize: 12, fontWeight: 600 }}
+                                        >
+                                            Agent 对话 · 无工作区
                                         </Text>
+                                    </Tooltip>
+                                    <Text type="secondary" style={{ fontSize: 11, flexShrink: 0 }}>
+                                        {freeAgentSessions.length}
+                                    </Text>
+                                    <Tooltip title="新建无工作区的 Agent 对话">
+                                        <Button
+                                            type="text"
+                                            size="small"
+                                            icon={<PlusOutlined />}
+                                            onClick={onNewAgentSession}
+                                            style={{ flexShrink: 0 }}
+                                        />
                                     </Tooltip>
                                 </div>
                                 <div style={{ padding: "6px 0 0 10px" }}>
-                                    {orphanSessions.map((s) => renderSession(s, false))}
+                                    {freeAgentSessions.map((s) => renderSession(s))}
                                 </div>
                             </div>
                         )}

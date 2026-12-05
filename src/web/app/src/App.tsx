@@ -66,6 +66,7 @@ const App: React.FC = () => {
         clearMessages,
         switchSession,
         newSessionInWorkspace,
+        newAgentSession,
         newDirectSession,
         reconnect,
     } = useChat();
@@ -126,6 +127,7 @@ const App: React.FC = () => {
                 collapsed={sidebarCollapsed}
                 onSelectSession={switchSession}
                 onNewSessionInWorkspace={newSessionInWorkspace}
+                onNewAgentSession={newAgentSession}
                 onNewDirectSession={newDirectSession}
                 onCreateWorkspace={() => setWorkspaceModalOpen(true)}
                 onDeleteSession={removeSession}
@@ -192,7 +194,7 @@ const App: React.FC = () => {
                                 压缩历史
                             </Button>
                         </Tooltip>
-                        <Tooltip title="模式在新建对话时确定，对话开始后不可修改：工作区下新建 = Agent 模式；「直连对话」= 直连模式（无需工作区，技能仅作参考内容）">
+                        <Tooltip title="模式在新建对话时确定，对话开始后不可修改：Agent 模式执行工具循环，可读写任意目录，工作区仅作为未指明位置时的默认目录（未选择工作区时会先向你询问文件位置）；「直连对话」= 直连模式（无需工作区，技能仅作参考内容）">
                             <Tag
                                 color={mode === "agent" ? "blue" : "orange"}
                                 icon={mode === "agent" ? <RobotOutlined /> : <MessageOutlined />}
@@ -285,7 +287,9 @@ const App: React.FC = () => {
                                         ? "开始对话吧，我会帮你完成任务 🚀"
                                         : mode === "direct"
                                           ? "开始对话吧，直连模式为你流式解答 🚀"
-                                          : "在工作区下新建 Agent 对话，或新建「直连对话」🚀"}
+                                          : sessionId
+                                            ? "开始对话吧，未选择工作区，请在消息中指明要操作的文件/目录位置 🚀"
+                                            : "新建 Agent 对话（工作区可选），或新建「直连对话」🚀"}
                                 </Text>
                             </div>
                         ) : (
@@ -321,8 +325,8 @@ const App: React.FC = () => {
                             mode === "direct"
                                 ? "直连模式 — 输入问题，流式回答（技能仅作参考内容）... (Enter 发送)"
                                 : !currentWorkspace
-                                  ? "请先选择或创建一个工作区..."
-                                  : `输入你的问题，默认在 ${currentWorkspace.primaryDir} 下读写... (Enter 发送)`
+                                  ? "未选择工作区 — 请在消息中指明文件/目录路径... (Enter 发送)"
+                                  : `输入你的问题，未指明位置时默认在 ${currentWorkspace.primaryDir} 下读写... (Enter 发送)`
                         }
                     />
                 </Content>

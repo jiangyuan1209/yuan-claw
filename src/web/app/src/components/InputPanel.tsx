@@ -27,7 +27,7 @@ interface InputPanelProps {
     placeholder?: string;
     /** 当前会话的模式：direct 模式无需工作区，隐藏工作区按钮 */
     mode?: ChatMode;
-    /** 当前对话所属的工作区，为 null 表示还没在工作区下创建对话 */
+    /** 当前对话所属的工作区，为 null 表示未关联工作区（用户未指明位置时模型先询问） */
     workspace?: Workspace | null;
     /** 点击工作区按钮：打开工作区选择/创建面板 */
     onSelectWorkspace?: () => void;
@@ -337,7 +337,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                                         <div>点击可新建工作区</div>
                                     </div>
                                 ) : (
-                                    "选择或创建一个工作区后才能对话"
+                                    "未选择工作区：可读写任意目录，请在消息中指明文件位置；点击可选择或创建工作区作为默认目录"
                                 )
                             }
                         >
@@ -371,7 +371,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
                     placeholder ??
                     (workspace
                         ? "输入文字，或点击图片/粘贴图片添加附件 (Enter 发送)"
-                        : "请先在左侧或输入框旁选择一个工作区")
+                        : "未选择工作区，请指明文件/目录路径 (Enter 发送)")
                 }
                 loading={isProcessing}
                 disabled={!connected}

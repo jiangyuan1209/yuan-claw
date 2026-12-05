@@ -35,8 +35,9 @@ export type ChatMode = "agent" | "direct";
  * 持久化的会话数据，用于 /save 和 --session 功能。
  * messages 字段存储完整的对话历史，加载后作为 previousMessages 传入 Agent 循环。
  *
- * workspaceId：该对话所属的工作区，仅 agent 模式必需——Agent 的相对路径读写
- * 以工作区主目录为基准，且无需用户逐次授权。direct 模式不使用工作区。
+ * workspaceId：该对话所属的工作区，agent 模式可选——有工作区时作为用户未指明
+ * 位置时的默认工作目录（不是读写边界），且工作区内无需用户逐次授权；
+ * 没有时模型会在用户未指明位置时先询问。direct 模式不使用工作区。
  *
  * mode：会话创建时确定的对话模式。旧版本会话没有此字段，按 agent 处理。
  */

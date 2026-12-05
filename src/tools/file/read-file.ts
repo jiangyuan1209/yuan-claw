@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { z } from "zod";
 import type { Tool } from "../types.js";
-import { resolveSafePath } from "../../security/path-guards.js";
+import { resolveToolPath } from "../../security/path-guards.js";
 
 const ReadFileInputSchema = z.object({
     path: z.string().min(1),
@@ -17,13 +17,14 @@ export function createReadFileTool(
 ): Tool {
     return {
         name: "read_file",
-        description: "Read a UTF-8 text file from the workspace",
+        description:
+            "Read a UTF-8 text file. Relative paths resolve against the default working directory; absolute paths can point anywhere on disk.",
         riskLevel: "safe",
         inputSchema: ReadFileInputSchema,
         async execute(rawArgs) {
             try {
                 const args = ReadFileInputSchema.parse(rawArgs);
-                const fullPath = resolveSafePath(options.workspaceRoot, args.path);
+                const fullPath = resolveToolPath(options.workspaceRoot, args.path);
                 const content = await fs.readFile(fullPath, "utf8");
                 const sliced = content.slice(0, args.maxChars);
 

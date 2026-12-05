@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { Tool } from "../types.js";
-import { resolveSafePath } from "../../security/path-guards.js";
+import { resolveToolPath } from "../../security/path-guards.js";
 
 const WriteFileInputSchema = z.object({
     path: z.string().min(1),
@@ -18,13 +18,14 @@ export function createWriteFileTool(
 ): Tool {
     return {
         name: "write_file",
-        description: "Write a UTF-8 text file inside the workspace",
+        description:
+            "Write a UTF-8 text file. Relative paths resolve against the default working directory; absolute paths can point anywhere on disk.",
         riskLevel: "confirm",
         inputSchema: WriteFileInputSchema,
         async execute(rawArgs) {
             try {
                 const args = WriteFileInputSchema.parse(rawArgs);
-                const fullPath = resolveSafePath(options.workspaceRoot, args.path);
+                const fullPath = resolveToolPath(options.workspaceRoot, args.path);
 
                 await fs.mkdir(path.dirname(fullPath), { recursive: true });
                 await fs.writeFile(fullPath, args.content, "utf8");

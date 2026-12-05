@@ -25,7 +25,8 @@ export function createShellExecTool(
 ): Tool {
     return {
         name: "shell_exec",
-        description: "Execute a shell command in the workspace with safety policy",
+        description:
+            "Execute a shell command with safety policy. Starts in the default working directory; use absolute paths or cd to operate elsewhere on disk.",
         riskLevel: "dangerous",
         inputSchema: ShellExecInputSchema,
         async execute(rawArgs: unknown) {

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { Tool } from "../types.js";
-import { resolveSafePath } from "../../security/path-guards.js";
+import { resolveToolPath } from "../../security/path-guards.js";
 
 const GrepTextInputSchema = z.object({
     query: z.string().min(1),
@@ -20,13 +20,14 @@ export function createGrepTextTool(
 ): Tool {
     return {
         name: "grep_text",
-        description: "Search text in files under the workspace",
+        description:
+            "Search text in files under a directory. Relative paths resolve against the default working directory; absolute paths can point anywhere on disk.",
         riskLevel: "safe",
         inputSchema: GrepTextInputSchema,
         async execute(rawArgs: unknown) {
             try {
                 const args = GrepTextInputSchema.parse(rawArgs);
-                const basePath = resolveSafePath(options.workspaceRoot, args.path);
+                const basePath = resolveToolPath(options.workspaceRoot, args.path);
 
                 const matches: Array<{
                     file: string;
@@ -75,8 +76,10 @@ export function createGrepTextTool(
                                 : lineText.toLowerCase();
 
                             if (target.includes(query)) {
+                                const rel = path.relative(options.workspaceRoot, full);
                                 matches.push({
-                                    file: path.relative(options.workspaceRoot, full),
+                                    // 基准目录之外的文件用绝对路径展示，避免一长串 ../
+                                    file: rel.startsWith("..") ? full : rel,
                                     line: i + 1,
                                     text: lineText,
                                 });

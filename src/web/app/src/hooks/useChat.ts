@@ -44,7 +44,8 @@ import { useWebSocket } from "./useWebSocket";
  *   - 同一个 sessionId 同时只允许一个 Agent 循环运行（防重复提交）
  *   - 模式在会话创建时确定（工作区下新建 = agent，直连对话 = direct），
  *     对话开始后不可修改；服务端按会话持久化的 mode 分流，不接受请求体指定
- *   - 仅 agent 模式需要工作区：服务端据会话所属工作区决定默认读写目录与授权范围
+ *   - agent 模式工作区可选：工作区只是未指明位置时的默认目录（不是读写边界，
+ *     任意目录均可访问）；无工作区时模型会在用户未指明位置时先询问
  *
  * 本 Hook 职责：
  *   1. 管理消息列表（messages）、处理状态（isProcessing）、流式状态（isStreaming）
@@ -85,7 +86,7 @@ export function useChat() {
     modeRef.current = mode;
     const [debug, setDebug] = useState(false);
 
-    /** 当前会话所属的工作区；direct 模式或尚未创建会话时为 null */
+    /** 当前会话所属的工作区；direct 模式、无工作区的 Agent 对话或尚未创建会话时为 null */
     const [currentWorkspace, setCurrentWorkspace] = useState<Workspace | null>(null);
     /** 当前会话历史占用的字符数，用于进度条 */
     const [historyChars, setHistoryChars] = useState(0);
@@ -409,7 +410,7 @@ export function useChat() {
             if (!content.trim() || isProcessing) return;
 
             if (!sessionIdRef.current) {
-                antdMessage.warning("请先新建对话（工作区下新建 Agent 对话，或新建直连对话）");
+                antdMessage.warning("请先新建对话（Agent 对话或直连对话）");
                 return;
             }
 
@@ -558,31 +559,47 @@ export function useChat() {
     );
 
     /**
-     * 新建直连对话：不需要工作区，模式在创建时确定为 direct。
-     * 直连模式下技能仅作为对话的参考内容（类 RAG），不执行工具。
+     * 新建无工作区对话：direct 直连大模型（技能仅作参考内容，不执行工具）；
+     * agent 可读写任意目录，用户未指明文件位置时模型先询问。
+     * 模式在创建时确定并落盘，之后重连 WebSocket 即可解析出来。
      */
-    const newDirectSession = useCallback(async () => {
-        try {
-            const res = await fetch("/api/session", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mode: "direct" }),
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error || "新建直连对话失败");
-            }
+    const newSessionWithoutWorkspace = useCallback(
+        async (newMode: ChatMode) => {
+            try {
+                const res = await fetch("/api/session", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ mode: newMode }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error || "新建对话失败");
+                }
 
-            resetConversationUi();
-            setHistoryChars(0);
-            setCurrentWorkspace(null);
-            setMode("direct");
-            sessionIdRef.current = data.sessionId as string;
-            reconnect(data.sessionId as string);
-        } catch (err) {
-            antdMessage.error(`新建直连对话失败: ${err instanceof Error ? err.message : "未知错误"}`);
-        }
-    }, [reconnect, resetConversationUi]);
+                resetConversationUi();
+                setHistoryChars(0);
+                setCurrentWorkspace(null);
+                setMode(newMode);
+                sessionIdRef.current = data.sessionId as string;
+                reconnect(data.sessionId as string);
+            } catch (err) {
+                antdMessage.error(`新建对话失败: ${err instanceof Error ? err.message : "未知错误"}`);
+            }
+        },
+        [reconnect, resetConversationUi],
+    );
+
+    /** 新建无工作区的 Agent 对话 */
+    const newAgentSession = useCallback(
+        () => newSessionWithoutWorkspace("agent"),
+        [newSessionWithoutWorkspace],
+    );
+
+    /** 新建直连对话 */
+    const newDirectSession = useCallback(
+        () => newSessionWithoutWorkspace("direct"),
+        [newSessionWithoutWorkspace],
+    );
 
     /**
      * 手动压缩当前会话的历史对话。
@@ -642,6 +659,7 @@ export function useChat() {
         clearMessages,
         switchSession,
         newSessionInWorkspace,
+        newAgentSession,
         newDirectSession,
         reconnect,
     };

@@ -65,8 +65,9 @@ type ChatSession = {
     messages: ChatMessage[];
     ws: WebSocket | null;
     /**
-     * 对话所属的工作区。仅 agent 模式必需（决定默认读写目录与授权范围）；
-     * direct 模式不使用工作区，此字段为 null。
+     * 对话所属的工作区。agent 模式可选：有工作区时作为用户未指明位置时的
+     * 默认工作目录（不是读写边界，任意目录均可按用户指定路径访问）；
+     * 没有时模型会在用户未指明位置时先询问。direct 模式不使用工作区，此字段为 null。
      */
     workspace: Workspace | null;
     /**
@@ -449,19 +450,13 @@ async function main() {
                 const data = await sessionStore.load(session.id);
                 session.mode = data?.mode ?? "agent";
             }
-            // 仅 agent 模式需要工作区：没有工作区就无法确定默认读写目录与授权范围
+            // agent 模式解析所属工作区；无工作区的对话用 baseTools（shell 走命令白名单），
+            // 相对路径仍以启动目录为基准，但提示词要求模型先向用户询问文件位置
             if (session.mode === "agent") {
                 workspace = await resolveSessionWorkspace(session);
             }
         } catch (err) {
             res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
-            return;
-        }
-
-        if (session.mode === "agent" && !workspace) {
-            res.status(400).json({
-                error: "该对话未关联工作区，请在工作区下新建对话后再发送消息",
-            });
             return;
         }
 
@@ -479,7 +474,13 @@ async function main() {
         const run =
             session.mode === "direct"
                 ? runDirectLLMHandler(message, session, modelClient, sessionStore)
-                : runAgentLoop(message, session, getToolsForRoot(workspace!.primaryDir), modelClient, sessionStore);
+                : runAgentLoop(
+                      message,
+                      session,
+                      workspace ? getToolsForRoot(workspace.primaryDir) : baseTools,
+                      modelClient,
+                      sessionStore,
+                  );
         run.finally(() => {
                 runningSessions.delete(session.id);
             })
@@ -856,20 +857,20 @@ async function main() {
         }
     });
 
-    // REST API: 新建直连对话——不需要工作区，模式在创建时确定为 direct
+    // REST API: 新建无工作区对话——direct 直连大模型；agent 可读写任意目录，
+    // 用户未指明文件位置时模型先询问（shell 走命令白名单）。
+    // 需要默认工作目录与免确认授权的 Agent 对话走 POST /api/workspace/:id/session。
     app.post("/api/session", async (req, res) => {
         const { mode } = req.body as { mode?: string };
-        if (mode !== "direct") {
-            res.status(400).json({
-                error: "Agent 模式对话请在工作区下创建（POST /api/workspace/:id/session）",
-            });
+        if (mode !== "direct" && mode !== "agent") {
+            res.status(400).json({ error: "mode 必须为 agent 或 direct" });
             return;
         }
 
         try {
             const newSessionId = crypto.randomUUID();
-            await sessionStore.createSession(newSessionId, undefined, "direct");
-            res.json({ sessionId: newSessionId, workspace: null, mode: "direct" });
+            await sessionStore.createSession(newSessionId, undefined, mode);
+            res.json({ sessionId: newSessionId, workspace: null, mode });
         } catch (err) {
             res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
         }
@@ -1082,6 +1083,8 @@ async function runAgentLoop(
                       directories: session.workspace.directories,
                   }
                 : undefined,
+            // 无工作区：没有默认目录可依赖，用户未指明位置时让模型先询问
+            requireExplicitLocation: !session.workspace,
             onMessagesUpdated: async (messages: ChatMessage[]) => {
                 persistSession(session, sessionStore, messages);
             },

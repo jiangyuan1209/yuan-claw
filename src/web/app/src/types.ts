@@ -98,8 +98,9 @@ export type ChatMode = "agent" | "direct";
 /**
  * 工作区：一组目录 + 一个主目录。
  *
- * 对话必须在工作区下创建；工作区内的读写无需用户逐次授权，
- * 用户未指定绝对路径时 Agent 以 primaryDir 为默认工作目录。
+ * 工作区只是默认工作目录，不是读写边界：用户未指明位置时 Agent 以 primaryDir
+ * 为基准查询读写，用户指明其他路径时可按绝对路径访问任意目录。
+ * 工作区内的读写无需用户逐次授权。Agent 对话可不关联工作区（未指明位置时先询问）。
  */
 export type Workspace = {
     id: string;

@@ -108,8 +108,9 @@ export class SessionStore {
     /**
      * 创建一个空会话文件，把会话的模式与工作区归属立即落盘。
      *
-     * Web 端新建对话时调用：agent 模式在工作区下创建（带 workspaceId），
-     * direct 模式无需工作区。模式在此刻确定，后续保存不得变更。
+     * Web 端新建对话时调用：agent 模式可带 workspaceId（工作区作为默认目录），
+     * 也可不带（用户未指明位置时模型先询问）；direct 模式无需工作区。
+     * 模式在此刻确定，后续保存不得变更。
      */
     async createSession(
         sessionId: string,

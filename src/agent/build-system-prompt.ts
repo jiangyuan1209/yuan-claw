@@ -27,8 +27,9 @@ function formatToolsForPrompt(tools: Tool[]): string {
 }
 
 /**
- * 工作区上下文：注入系统提示词，让模型知道相对路径的解析基准，
+ * 工作区上下文：注入系统提示词，让模型知道相对路径的解析基准（默认工作目录），
  * 以及工作区内已获授权、无需再向用户请求确认。
+ * 工作区不是读写边界——磁盘任意目录都可按用户指定的路径访问。
  */
 export type WorkspaceContext = {
     name: string;
@@ -43,15 +44,30 @@ function buildWorkspaceSection(workspace: WorkspaceContext): string[] {
         "",
         `当前工作区：${workspace.name}`,
         `主目录（默认工作目录）：${workspace.primaryDir}`,
-        "- 用户没有给出绝对路径时，所有相对路径都以主目录为基准，读写文件、列目录、执行命令都默认在主目录内进行。",
+        "- 工作区只是默认工作目录，不是读写边界：用户没有指明文件/目录位置时，默认在主目录下查询与读写（相对路径以主目录为基准解析）。",
         ...(others.length > 0
             ? [
                 "工作区还包含以下目录，需要用其中的文件时请使用绝对路径：",
                 ...others.map((d) => `  - ${d}`),
               ]
             : []),
+        "- 用户指明了其他位置时，按用户给出的路径读写（主目录之外的路径用绝对路径），可以访问磁盘上的任意目录，不受工作区限制。",
         "- 本工作区内的读取、写入、修改、命令执行均已获得用户授权，不要再用 ask_confirmation 请求确认，直接调用工具执行即可。",
-        "- 只有在操作会波及工作区目录之外的路径、且存在不可逆风险时，才需要向用户确认。",
+    ];
+}
+
+/**
+ * 无工作区会话（Web 端未选择工作区的 Agent 对话）的位置规则：
+ * 没有默认工作目录可依赖，用户未指明位置时必须先询问，不能擅自猜一个目录。
+ * 用 final 提问而不是 ask_confirmation——Web 端 always-allow 会把确认自动放行，
+ * 问题根本到不了用户面前；final 结束本轮，用户在下一轮回复位置。
+ */
+function buildNoWorkspaceSection(): string[] {
+    return [
+        "",
+        "当前未关联工作区，没有默认工作目录。",
+        "- 你可以读写磁盘上任意目录的文件，操作时请使用绝对路径。",
+        '- 用户没有指明操作对象的位置（文件或目录路径）时，不要猜测或假设默认目录：先返回 {"type":"final","message":"<向用户询问具体的文件/目录路径>"} 结束本轮，等用户提供位置后再操作。',
     ];
 }
 
@@ -60,6 +76,7 @@ export function buildSystemPrompt(
     skillsPrompt?: string,
     agentRole?: string,
     workspace?: WorkspaceContext,
+    requireExplicitLocation?: boolean,
 ): string {
     const skillsSection = skillsPrompt
         ? ["", "本地技能：", skillsPrompt].join("\n")
@@ -138,7 +155,11 @@ export function buildSystemPrompt(
         "",
         `当前日期：${currentDateString()}`,
         "涉及“今天/明天/下周”等相对时间时，请以上述当前日期为基准换算成绝对日期后再处理（尤其是委派子智能体或联网搜索时）。",
-        ...(workspace ? buildWorkspaceSection(workspace) : []),
+        ...(workspace
+            ? buildWorkspaceSection(workspace)
+            : requireExplicitLocation && !agentRole
+              ? buildNoWorkspaceSection()
+              : []),
         "",
         "关键输出规则：",
         "你必须仅返回一个 JSON 对象，不能包含其他任何内容。",

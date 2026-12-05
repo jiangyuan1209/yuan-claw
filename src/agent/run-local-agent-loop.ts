@@ -72,10 +72,16 @@ export type RunLocalAgentLoopParams = {
      * ===== 工作区上下文（Web 模式） =====
      *
      * 对话所属工作区的主目录与目录列表，注入系统提示词，
-     * 使模型在用户未指定绝对路径时默认以主目录为基准读写。
+     * 使模型在用户未指定位置时默认以主目录为基准读写（工作区不是读写边界）。
      * 传入时同时意味着工作区内操作已获授权，模型不再逐个请求确认。
      */
     workspace?: WorkspaceContext;
+    /**
+     * 无工作区会话（Web 端未选择工作区的 Agent 对话）置 true：
+     * 提示词要求模型在用户未指明文件/目录位置时先询问，而不是假设默认目录。
+     * CLI 不传（默认以启动目录为基准，保持原有行为）。
+     */
+    requireExplicitLocation?: boolean;
 };
 
 function stringifyForModel(value: unknown): string {
@@ -159,6 +165,7 @@ export async function runLocalAgentLoop(
         agentRole,
         enableSubagents,
         workspace,
+        requireExplicitLocation,
     } = params;
 
     let approvalMode: ApprovalMode = params.approvalMode ?? "ask";
@@ -272,6 +279,7 @@ export async function runLocalAgentLoop(
                 skillsPrompt,
                 agentRole,
                 workspace,
+                requireExplicitLocation,
             ),
         },
         ...historyMessages,
