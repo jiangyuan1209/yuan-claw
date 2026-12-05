@@ -11,6 +11,7 @@ import { createConsoleEventBus } from "../events/event-bus.js";
 import { runLocalAgentLoop } from "../agent/run-local-agent-loop.js";
 import { runDirectLLM } from "../agent/run-direct-llm.js";
 import type { ApprovalDecision } from "../agent/read-approval.js";
+import { readUserChoice } from "./read-user-choice.js";
 import { createModelClient } from "../model/client.js";
 import { ensureUserConfigInitialized } from "../config/init-user-config.js";
 import { loadAppConfig } from "../config/load-config.js";
@@ -133,6 +134,7 @@ async function main() {
             previousMessages: previousSession?.messages ?? [],
             approvalMode: "ask",
             requestApproval: requestApprovalFromConsole,
+            requestUserChoice: readUserChoice,
             onMessagesUpdated: args.sessionId
                 ? async (messages: ChatMessage[]) => {
                     await sessionStore.save(args.sessionId!, messages);

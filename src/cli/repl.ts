@@ -12,6 +12,7 @@ import {
 } from "../agent/run-local-agent-loop.js";
 import { runDirectLLM } from "../agent/run-direct-llm.js";
 import type { ApprovalDecision } from "../agent/read-approval.js";
+import { readUserChoice } from "./read-user-choice.js";
 import { createModelClient } from "../model/client.js";
 import type { AppConfig } from "../config/load-config.js";
 
@@ -239,6 +240,7 @@ Commands:
                     previousMessages: messages,
                     approvalMode,
                     requestApproval,
+                    requestUserChoice: readUserChoice,
                     onMessagesUpdated: async (updatedMessages: ChatMessage[]) => {
                         messages = updatedMessages;
                     },
