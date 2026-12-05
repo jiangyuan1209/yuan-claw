@@ -1,0 +1,13 @@
+node_modules
+dist
+web-dist
+.git
+.idea
+.claude
+.sessions
+docs
+demos
+privacy-site
+test
+*.zip
+.DS_Store
