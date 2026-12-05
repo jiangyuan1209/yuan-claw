@@ -139,6 +139,16 @@ export function buildSystemPrompt(
         );
     }
 
+    // 反问用户（多选项）只对主协调者开放：子智能体面向协调者收尾，不向用户提问。
+    if (!agentRole) {
+        toolRules.splice(
+            toolRules.length - 1,
+            0,
+            "- 当某个步骤存在多条可行路线、或依赖用户才能提供的外部信息（如某个文件、数据来源、处理方式）时，用 ask_user 反问用户：question 写清楚问题，options 给出 2-6 个具体、互斥的候选选项，等用户选择后再继续。",
+            "- ask_user 的界面始终附带「手动输入其他答案」入口，options 里不要再放「其他/手动输入」这类占位选项；也不要用 ask_user 做危险操作的批准（那用 ask_confirmation）。",
+        );
+    }
+
     // 子智能体必须以「给协调者的简洁结论」收尾。
     const finalGuidance = agentRole
         ? [
@@ -146,7 +156,7 @@ export function buildSystemPrompt(
             "收尾规则（子智能体）：",
             '- 完成后必须返回 {"type":"final","message":"<给协调者的简洁结论>"}。',
             "- message 里只回传提炼后的关键结论、证据与定位（如 文件路径:行号），不要粘贴大段原始工具输出。",
-            "- 你面向的是协调者而非最终用户，不要向用户提问或请求确认。",
+            "- 你面向的是协调者而非最终用户，不要向用户提问或请求确认（不要使用 ask_user / ask_confirmation）。",
         ]
         : [];
 
@@ -171,6 +181,9 @@ export function buildSystemPrompt(
         '1. {"type":"tool_call","toolName":"<工具名称>","args":{}}',
         '2. {"type":"final","message":"<回答>"}',
         '3. {"type":"ask_confirmation","message":"<向用户提出的问题>"}',
+        ...(agentRole
+            ? []
+            : ['4. {"type":"ask_user","question":"<向用户提出的问题>","options":["<选项1>","<选项2>"]}']),
         "",
         ...toolRules,
         ...finalGuidance,
@@ -185,6 +198,9 @@ export function buildSystemPrompt(
         ...(workspace
             ? []
             : ['{"type":"ask_confirmation","message":"我需要覆盖 README.md 文件。你希望我继续吗？"}']),
+        ...(agentRole
+            ? []
+            : ['{"type":"ask_user","question":"处理该任务需要参考外部资料，你希望如何提供？","options":["手动提供资料文件","不提供文件，按通用知识处理","使用联网检索工具检索相关资料"]}']),
         '{"type":"final","message":"我找到了 src/main.ts 中的问题并进行了说明。"}',
     ].join("\n");
 }

@@ -57,6 +57,16 @@ export type RunLocalAgentLoopParams = {
     approvalMode?: ApprovalMode;
     requestApproval?: (message: string) => Promise<ApprovalDecision>;
     /**
+     * ===== 反问用户（多选项选择） =====
+     *
+     * 模型输出 ask_user 响应时，循环在此挂起，把问题与候选选项交给用户，
+     * 等待用户点选某一项或手动输入其他答案后继续。返回用户的答案文本；
+     * 返回空字符串表示用户放弃选择，模型需自行采用合理默认方案。
+     * 与 requestApproval 不同：不受 approvalMode 影响（always-allow 只免确认，
+     * 不能替用户做选择）。未提供回调时（如子智能体）同样按放弃选择处理。
+     */
+    requestUserChoice?: (question: string, options: string[]) => Promise<string>;
+    /**
      * ===== 多智能体（协调者 + 专家）相关 =====
      *
      * depth: 当前 Agent 的层级。0 = 主协调者（用户直接对话的那个），
@@ -161,6 +171,7 @@ export async function runLocalAgentLoop(
         previousMessages = [],
         onMessagesUpdated,
         requestApproval,
+        requestUserChoice,
         depth = 0,
         agentRole,
         enableSubagents,
@@ -381,6 +392,7 @@ export async function runLocalAgentLoop(
                     '- {"type":"tool_call","toolName":"<tool>","args":{}}',
                     '- {"type":"final","message":"<answer>"}',
                     '- {"type":"ask_confirmation","message":"<question>"}',
+                    '- {"type":"ask_user","question":"<question>","options":["<option1>","<option2>"]}',
                 ].join("\n"),
             });
 
@@ -451,6 +463,44 @@ export async function runLocalAgentLoop(
                         : decision === "allow-always"
                             ? `The user approved your request and enabled always-allow mode for this session: ${response.message}`
                             : `The user approved your request: ${response.message}`,
+            });
+
+            await persistMessages(messages, onMessagesUpdated);
+            continue;
+        }
+
+        if (response.type === "ask_user") {
+            let answer = "";
+
+            try {
+                if (requestUserChoice) {
+                    answer = await requestUserChoice(response.question, response.options);
+                }
+            } catch (error) {
+                const errorMessage =
+                    error instanceof Error ? error.message : String(error);
+
+                eventBus.emit({
+                    type: "run_error",
+                    step,
+                    stage: "user_choice",
+                    error: errorMessage,
+                });
+
+                throw error;
+            }
+
+            messages.push({
+                role: "user",
+                content: answer.trim()
+                    ? [
+                        `The user answered your question "${response.question}": ${answer.trim()}`,
+                        "Continue the task based on this answer.",
+                    ].join("\n")
+                    : [
+                        `The user declined to answer your question: ${response.question}`,
+                        "Pick the most reasonable default option yourself, state your assumption, and continue (or return a final response).",
+                    ].join("\n"),
             });
 
             await persistMessages(messages, onMessagesUpdated);

@@ -33,7 +33,14 @@ export type AskConfirmationAgentResponse = {
     message: string;
 };
 
+export type AskUserAgentResponse = {
+    type: "ask_user";
+    question: string;
+    options: string[];
+};
+
 export type AgentResponse =
     | ToolCallAgentResponse
     | FinalAgentResponse
-    | AskConfirmationAgentResponse;
+    | AskConfirmationAgentResponse
+    | AskUserAgentResponse;

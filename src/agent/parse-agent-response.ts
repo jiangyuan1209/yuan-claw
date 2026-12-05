@@ -135,5 +135,30 @@ export function parseAgentResponse(raw: string): AgentResponse {
         };
     }
 
+    if (type === "ask_user") {
+        if (typeof parsed.question !== "string" || parsed.question.trim() === "") {
+            throw new Error('ask_user response must include a non-empty string field "question".');
+        }
+
+        if (
+            !Array.isArray(parsed.options) ||
+            parsed.options.length < 1 ||
+            parsed.options.length > 8 ||
+            !parsed.options.every(
+                (option) => typeof option === "string" && option.trim() !== "",
+            )
+        ) {
+            throw new Error(
+                'ask_user response must include an "options" array of 1-8 non-empty strings.',
+            );
+        }
+
+        return {
+            type: "ask_user",
+            question: parsed.question,
+            options: parsed.options,
+        };
+    }
+
     throw new Error(`Unsupported agent response type: ${String(type)}`);
 }
