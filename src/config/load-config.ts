@@ -37,6 +37,11 @@ const userSettingsSchema = z.object({
      * 未配置或为空数组时，不接入任何 MCP 服务。
      */
     MCP_SERVERS: z.array(mcpServerSchema).optional(),
+
+    /** 云端知识库检索端点（云上由编排器注入，本地不配置则无 kb_search 工具） */
+    KB_SEARCH_URL: z.string().optional(),
+    /** 知识库检索内部令牌（云上为按用户派生的 HMAC） */
+    KB_INTERNAL_TOKEN: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof userSettingsSchema>;

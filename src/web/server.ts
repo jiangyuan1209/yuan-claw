@@ -645,7 +645,12 @@ async function main() {
             const current = await loadAppConfig();
             res.json({
                 settingsPath: getUserSettingsPath(),
-                config: { ...current, MODEL_API_KEY: undefined, BAIDU_API_KEY: undefined },
+                config: {
+                    ...current,
+                    MODEL_API_KEY: undefined,
+                    BAIDU_API_KEY: undefined,
+                    KB_INTERNAL_TOKEN: undefined,
+                },
                 secrets: {
                     MODEL_API_KEY: {
                         set: Boolean(current.MODEL_API_KEY),
@@ -654,6 +659,10 @@ async function main() {
                     BAIDU_API_KEY: {
                         set: Boolean(current.BAIDU_API_KEY),
                         hint: maskSecret(current.BAIDU_API_KEY),
+                    },
+                    KB_INTERNAL_TOKEN: {
+                        set: Boolean(current.KB_INTERNAL_TOKEN),
+                        hint: maskSecret(current.KB_INTERNAL_TOKEN),
                     },
                 },
             });

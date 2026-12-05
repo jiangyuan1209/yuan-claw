@@ -18,6 +18,8 @@ import {
     createBaiduSearchProvider,
 } from "./web/index.js";
 
+import { createKbSearchTool } from "./kb/kb-search.js";
+
 type CreateToolRegistryOptions = {
     workspaceRoot: string;
     config?: AppConfig;
@@ -74,6 +76,15 @@ export function createToolRegistry(
     } else {
         console.warn(
             "[tools] web_search disabled: set BAIDU_API_KEY in settings.json"
+        );
+    }
+
+    if (config.KB_SEARCH_URL && config.KB_INTERNAL_TOKEN) {
+        tools.push(
+            createKbSearchTool({
+                searchUrl: config.KB_SEARCH_URL,
+                token: config.KB_INTERNAL_TOKEN,
+            }),
         );
     }
 
