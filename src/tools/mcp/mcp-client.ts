@@ -153,10 +153,19 @@ async function connectServer(config: McpServerConfig): Promise<ConnectedServer> 
     );
 
     const url = new URL(config.url);
+    const headers = config.headers;
+    // headers 只走 requestInit（POST 消息）；SSE 的 GET 建立流不支持自定义头，
+    // 需鉴权的 MCP 服务端应选 streamable-http 传输。
     const transport =
         config.transport === "streamable-http"
-            ? new StreamableHTTPClientTransport(url)
-            : new SSEClientTransport(url);
+            ? new StreamableHTTPClientTransport(
+                url,
+                headers ? { requestInit: { headers } } : undefined,
+            )
+            : new SSEClientTransport(
+                url,
+                headers ? { requestInit: { headers } } : undefined,
+            );
 
     await client.connect(transport);
 

@@ -48,3 +48,22 @@ test("子智能体不注入询问规则（专家不能向用户提问）", () =>
     const prompt = buildSystemPrompt([], undefined, "代码检索专家", undefined, true);
     assert.ok(!prompt.includes("当前未关联工作区"));
 });
+
+const KB_TOOL = {
+    name: "kb_search",
+    description: "检索知识库",
+    riskLevel: "safe" as const,
+    execute: async () => ({ success: true as const, output: "" }),
+};
+
+test("含 kb_search 工具：注入主动检索知识库规则（不等用户明说）", () => {
+    const prompt = buildSystemPrompt([KB_TOOL]);
+    assert.ok(prompt.includes("即使用户没有明说“查知识库”"));
+    assert.ok(prompt.includes("先调用 kb_search 检索知识库"));
+    assert.ok(prompt.includes("知识库未找到相关资料"));
+});
+
+test("不含 kb_search 工具：不注入知识库检索规则", () => {
+    const prompt = buildSystemPrompt([]);
+    assert.ok(!prompt.includes("kb_search"));
+});

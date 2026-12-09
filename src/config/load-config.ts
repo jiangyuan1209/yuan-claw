@@ -8,11 +8,14 @@ import { getUserSettingsPath } from "./config-path.js";
  * - name: 仅用于日志展示，标识这是哪个 MCP 服务。
  * - url: MCP 服务端地址。SSE 传输通常以 /sse 结尾（如 Spring AI MCP: http://localhost:8086/sse）。
  * - transport: 传输协议，缺省为 "sse"。新版 MCP 服务端可用 "streamable-http"。
+ * - headers: 可选请求头（如鉴权令牌），随 MCP 的 POST 消息发送；
+ *   SSE 的 GET 建立流不支持自定义头，需鉴权的服务请用 streamable-http。
  */
 const mcpServerSchema = z.object({
     name: z.string(),
     url: z.string(),
     transport: z.enum(["sse", "streamable-http"]).optional(),
+    headers: z.record(z.string()).optional(),
 });
 
 export type McpServerConfig = z.infer<typeof mcpServerSchema>;

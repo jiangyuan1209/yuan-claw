@@ -89,6 +89,9 @@ export function buildSystemPrompt(
     // update_plan 只注入给协调者，子智能体的工具集里没有它，因此这里无需再判 agentRole。
     const hasPlanTool = tools.some((tool) => tool.name === "update_plan");
 
+    // 知识库检索工具（内置 kb_search 或同名 MCP 工具）存在时才注入主动检索指引。
+    const hasKbSearch = tools.some((tool) => tool.name === "kb_search");
+
     // 主协调者与子智能体（专家）使用不同的身份说明与收尾指令。
     const identity = agentRole
         ? [
@@ -136,6 +139,16 @@ export function buildSystemPrompt(
             "- 当任务需要 3 步以上、或会跨多个文件/多个阶段时，先调用 update_plan 建立一份计划（每项一句话，status 填 pending），再开始执行；一两步就能完成的简单任务不要建计划。",
             "- 计划会在之后每一步都展示给你。每完成一项就调用 update_plan 全量重写清单：把该项标为 completed，把下一项标为 in_progress。同一时刻只应有一项 in_progress。",
             "- 以计划为准推进，不要顺手去做用户没有要求的事情；确实需要改路线时，先用 update_plan 改写计划，再按新计划执行。"
+        );
+    }
+
+    // 拥有知识库检索工具时，要求模型主动检索：不等用户明说“查知识库”。
+    if (hasKbSearch) {
+        toolRules.splice(
+            toolRules.length - 1,
+            0,
+            "- 当问题涉及用户的私有资料、笔记、文档、项目背景或领域知识时（即使用户没有明说“查知识库”），先调用 kb_search 检索知识库，再基于命中片段作答；不要仅凭通用知识猜测用户的私有内容。",
+            "- kb_search 无命中或命中不相关时，再改用工作区文件、联网搜索或通用知识，并在回答中说明知识库未找到相关资料。"
         );
     }
 
