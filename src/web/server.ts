@@ -33,6 +33,7 @@ import {
 import { getUserSettingsPath } from "../config/config-path.js";
 import { resolveWorkspaceRoot } from "../security/path-guards.js";
 import { checkRequestBoundary, resolveBindHost } from "../security/web-guard.js";
+import { listFsRoots } from "./fs-roots.js";
 import type { ChatMessage, ChatMode, Workspace } from "../memory/types.js";
 import type { Tool } from "../tools/types.js";
 import type { AgentEvent } from "../events/event-bus.js";
@@ -1037,6 +1038,7 @@ async function main() {
             res.json({
                 path: target,
                 parent: parent === target ? null : parent,
+                roots: await listFsRoots(),
                 entries,
             });
         } catch (err) {

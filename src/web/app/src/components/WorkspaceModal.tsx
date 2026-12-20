@@ -19,10 +19,16 @@ import {
     ReloadOutlined,
     CloseOutlined,
     HomeOutlined,
+    HddOutlined,
 } from "@ant-design/icons";
 import type { DirEntry, Workspace } from "../types";
 
 const { Text } = Typography;
+
+/** 路径是否位于某个根（盘符）下，Windows 盘符不区分大小写 */
+function isUnderRoot(dir: string, root: string): boolean {
+    return dir.toLowerCase().startsWith(root.toLowerCase());
+}
 
 interface WorkspaceModalProps {
     open: boolean;
@@ -52,6 +58,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
     const { token } = theme.useToken();
     const [currentPath, setCurrentPath] = useState("");
     const [parentPath, setParentPath] = useState<string | null>(null);
+    const [roots, setRoots] = useState<string[]>([]);
     const [entries, setEntries] = useState<DirEntry[]>([]);
     const [browsing, setBrowsing] = useState(false);
     const [browseError, setBrowseError] = useState("");
@@ -73,6 +80,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
             }
             setCurrentPath(data.path as string);
             setParentPath(data.parent as string | null);
+            setRoots(Array.isArray(data.roots) ? (data.roots as string[]) : []);
             setEntries(data.entries as DirEntry[]);
         } catch (err) {
             setBrowseError(err instanceof Error ? err.message : "读取目录失败");
@@ -169,6 +177,27 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
                     <Text type="secondary" style={{ fontSize: 12 }}>
                         选择目录（可多选，其中一个需指定为主目录）
                     </Text>
+
+                    {/* 盘符切换：Windows 下到达根目录后「上级」不可用，靠这里切换到其他磁盘 */}
+                    {roots.length > 0 && !(roots.length === 1 && roots[0] === "/") && (
+                        <Space wrap size={[6, 6]} style={{ marginTop: 6 }}>
+                            <Text type="secondary" style={{ fontSize: 12 }}>
+                                磁盘
+                            </Text>
+                            {roots.map((root) => (
+                                <Button
+                                    key={root}
+                                    size="small"
+                                    icon={<HddOutlined />}
+                                    type={isUnderRoot(currentPath, root) ? "primary" : "default"}
+                                    disabled={browsing}
+                                    onClick={() => loadDir(root)}
+                                >
+                                    {root.replace(/\\$/, "")}
+                                </Button>
+                            ))}
+                        </Space>
+                    )}
 
                     {/* 浏览工具条 */}
                     <div
